@@ -128,6 +128,14 @@ jobs:
             ${{ runner.temp }}/windows-app.png
             ${{ runner.temp }}/pair-info.txt
 
+      - name: Keep the installed app for the Android job
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-sho
+          path: ${{ env.LOCALAPPDATA }}/Programs/Sho-Offline
+          retention-days: 1
+
   android:
     name: Android install + launch check
     runs-on: ubuntu-latest
@@ -141,11 +149,37 @@ jobs:
           sudo chmod 666 /dev/kvm 2>/dev/null || true
           nproc
 
+      - name: Fetch the app installed by the Windows job
+        uses: actions/download-artifact@v4
+        with:
+          name: installed-sho
+          path: sho-installed
+
       - name: Download APK from the release
         run: |
           curl -sSL -o lan.apk "https://github.com/sho-online/sho-downloads/releases/download/${{ inputs.release_tag }}/${{ inputs.apk_asset }}"
           ls -l lan.apk
           test "$(stat -c%s lan.apk)" -gt 1000000
+
+      - name: Start the real host from the installed app
+        run: |
+          set -e
+          APP=$(dirname "$(find sho-installed -maxdepth 3 -name host.mjs | head -1)")
+          echo "host at: $APP"
+          cd "$APP"
+          node -e "const c=require('./sho.config.json'); c.port=8787; c.lan=true; c.serverUrl='https://sho-license.nada3tia-1100.workers.dev'; require('fs').writeFileSync('sho.config.json', JSON.stringify(c,null,2))"
+          # the bundled node_modules carry the Windows workerd; use a Linux miniflare for the DB layer
+          mkdir -p /tmp/mf && cd /tmp/mf && npm init -y >/dev/null 2>&1 && npm i miniflare@3 --no-audit --no-fund >/dev/null 2>&1
+          cd "$APP"
+          node -e "const c=require('./sho.config.json'); c.miniflareFrom='/tmp/mf/package.json'; require('fs').writeFileSync('sho.config.json', JSON.stringify(c,null,2))"
+          mkdir -p /tmp/shodata
+          SHO_DATA_DIR=/tmp/shodata LOCALAPPDATA=/tmp nohup node host.mjs > /tmp/host.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:8787/api/pair/info | grep -q 200; then echo "host up"; break; fi
+            sleep 2
+          done
+          echo "--- pair/info from the runner ---"
+          curl -s --max-time 5 http://127.0.0.1:8787/api/pair/info || (echo "host did not answer"; tail -30 /tmp/host.log; exit 1)
 
       - name: "Emulator install, launch, UI dump, screenshot"
         uses: reactivecircus/android-emulator-runner@v2
@@ -159,7 +193,11 @@ jobs:
           script: |
             adb install -r lan.apk
             adb shell am start -n com.sho.accounts.lan/com.sho.app.MainActivity
-            sleep 15
+            sleep 10
+            echo "--- emulator reaching the real host on 10.0.2.2 ---"
+            adb shell "curl -s --max-time 5 http://10.0.2.2:8787/api/pair/info || echo NO_CURL_IN_EMULATOR" || true
+            adb shell "toybox wget -qO- http://10.0.2.2:8787/api/pair/info 2>/dev/null || echo NO_WGET" || true
+            sleep 5
             # answer the location prompt so the app's own screen is what we assert on
             adb shell pm grant com.sho.accounts.lan android.permission.ACCESS_FINE_LOCATION || true
             adb shell pm grant com.sho.accounts.lan android.permission.ACCESS_COARSE_LOCATION || true
