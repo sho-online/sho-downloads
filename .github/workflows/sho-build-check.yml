@@ -438,7 +438,9 @@ jobs:
             adb pull /sdcard/ui.xml ui-offline.xml >/dev/null 2>&1 || true
             adb logcat -d > logcat-offline.txt 2>/dev/null || true
             grep -iE "chromium|SyntaxError|init failed|boot failed" logcat-offline.txt | tail -20 || true
-            PID=$(adb shell pidof com.sho.accounts | tr -d '\r')
+            PID=$(adb shell pidof com.sho.accounts 2>/dev/null | tr -d '\r' || true)
+            if [ -z "$PID" ]; then PID=$(adb shell ps -A 2>/dev/null | grep com.sho.accounts | awk '{print $2}' | head -1 | tr -d '\r' || true); fi
+            echo "offline pid: [$PID]"
             echo "offline pid: $PID"
             adb forward tcp:9222 localabstract:webview_devtools_remote_$PID >/dev/null 2>&1 || true
             node /tmp/cdp/read.mjs > offline-text.txt 2>&1 || true
@@ -468,7 +470,9 @@ jobs:
             adb shell uiautomator dump /sdcard/ui2.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui2.xml ui-offline-after-empty.xml >/dev/null 2>&1 || true
             adb exec-out screencap -p > shot-offline-after-empty.png || true
-            PID2=$(adb shell pidof com.sho.accounts | tr -d '\r')
+            PID2=$(adb shell pidof com.sho.accounts 2>/dev/null | tr -d '\r' || true)
+            if [ -z "$PID2" ]; then PID2=$(adb shell ps -A 2>/dev/null | grep com.sho.accounts | awk '{print $2}' | head -1 | tr -d '\r' || true); fi
+            echo "offline pid after empty db: [$PID2]"
             adb forward --remove tcp:9222 >/dev/null 2>&1 || true
             adb forward tcp:9222 localabstract:webview_devtools_remote_$PID2 >/dev/null 2>&1 || true
             node /tmp/cdp/read.mjs > offline-text-after-empty.txt 2>&1 || true
@@ -489,7 +493,8 @@ jobs:
             adb pull /sdcard/ui3.xml ui-online.xml >/dev/null 2>&1 || true
             adb logcat -d > logcat-online.txt 2>/dev/null || true
             grep -iE "chromium|SyntaxError|init failed|boot failed" logcat-online.txt | tail -20 || true
-            PID3=$(adb shell pidof com.sho.accounts.online | tr -d '\r')
+            PID3=$(adb shell pidof com.sho.accounts.online 2>/dev/null | tr -d '\r' || true)
+            echo "online pid: [$PID3]"
             adb forward --remove tcp:9222 >/dev/null 2>&1 || true
             adb forward tcp:9222 localabstract:webview_devtools_remote_$PID3 >/dev/null 2>&1 || true
             node /tmp/cdp/read.mjs > online-text.txt 2>&1 || true
@@ -508,7 +513,8 @@ jobs:
             sleep 60
             adb shell uiautomator dump /sdcard/ui4.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui4.xml ui-lan.xml >/dev/null 2>&1 || true
-            PID4=$(adb shell pidof com.sho.accounts.lan | tr -d '\r')
+            PID4=$(adb shell pidof com.sho.accounts.lan 2>/dev/null | tr -d '\r' || true)
+            echo "lan pid: [$PID4]"
             adb forward --remove tcp:9222 >/dev/null 2>&1 || true
             adb forward tcp:9222 localabstract:webview_devtools_remote_$PID4 >/dev/null 2>&1 || true
             node /tmp/cdp/read.mjs > lan-text.txt 2>&1 || true
