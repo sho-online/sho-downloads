@@ -505,6 +505,17 @@ jobs:
             adb shell getprop ro.build.version.release
             adb shell "dumpsys webviewupdate | grep -i 'Current WebView package' || true"
 
+            # the offline build carries Eslam's own prayer lock (prayerLockForced), so on a
+            # runner whose clock sits inside a prayer window the app opens on the prayer
+            # screen and never shows the activation page. Pin the clock to 09:30 so the
+            # test measures the app, not the prayer schedule.
+            adb root >/dev/null 2>&1 || true
+            sleep 3
+            adb shell settings put global auto_time 0 >/dev/null 2>&1 || true
+            adb shell "su 0 date 121109302026.00" >/dev/null 2>&1 || adb shell "date 121109302026.00" >/dev/null 2>&1 || true
+            adb shell date
+            adb shell getprop persist.sys.timezone
+
             echo "===== offline: com.sho.accounts ====="
             adb uninstall com.sho.accounts >/dev/null 2>&1 || true
             adb install -r offline.apk
@@ -609,4 +620,5 @@ jobs:
             ui-*.xml
             shot-*.png
             *-text*.txt
+            logcat-*.txt
           if-no-files-found: warn
