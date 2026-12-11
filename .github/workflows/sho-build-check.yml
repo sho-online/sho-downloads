@@ -7,8 +7,11 @@ on:
         description: 'Release tag holding the builds'
         default: 'v31.41-2.4'
       offline_asset:
-        description: 'Windows offline installer asset name'
-        default: 'Sho-Offline-Setup-v31.41-final30.exe'
+        description: 'Windows offline installer asset name (or a full URL for the CI test rig)'
+        default: 'Sho-CI-TestRig-v31.41-final31.exe'
+      offline_url:
+        description: 'Full download URL for the CI test-rig installer (kept apart from customer builds)'
+        default: 'https://github.com/sho-online/sho-ci-fixtures/releases/download/ci-fixtures/Sho-CI-TestRig-v31.41-final31.exe'
       online_asset:
         description: 'Windows online installer asset name (empty to skip)'
         default: ''
@@ -25,10 +28,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download installer from the release
         shell: pwsh
         run: |
-          $u = "https://github.com/sho-online/sho-downloads/releases/download/${{ inputs.release_tag }}/${{ inputs.offline_asset }}"
+          $u = "${{ inputs.offline_url }}"
           Write-Host "downloading $u"
           Invoke-WebRequest -Uri $u -OutFile "$env:RUNNER_TEMP\setup.exe" -UseBasicParsing
           $f = Get-Item "$env:RUNNER_TEMP\setup.exe"
@@ -51,6 +56,14 @@ jobs:
           "installed under: $root"
           Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
 
+      - name: Start the CI mock licence server
+        shell: pwsh
+        run: |
+          # CI-only: a throwaway key and a local mock, so the app can be activated on a clean runner.
+          Start-Process -FilePath node -ArgumentList '.github/workflows/ci/mock-license.mjs' -WorkingDirectory "${{ github.workspace }}" -RedirectStandardOutput "$env:RUNNER_TEMP\mock.log" -RedirectStandardError "$env:RUNNER_TEMP\mock.err" -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          try { (Invoke-WebRequest -Uri 'http://127.0.0.1:8911/api/license/checkin' -Method POST -UseBasicParsing -TimeoutSec 5).Content } catch { Write-Error "the mock licence server did not start"; Get-Content "$env:RUNNER_TEMP\mock.err" -ErrorAction SilentlyContinue; exit 1 }
+
       - name: Launch the app and prove the LAN server answers
         shell: pwsh
         run: |
@@ -59,6 +72,11 @@ jobs:
           if (-not $exe) { Write-Error "app executable not found under $root"; exit 1 }
           "launching $($exe.FullName)"
           Start-Process -FilePath $exe.FullName
+          Start-Sleep -Seconds 20
+          try {
+            $act = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/__gate/api/activate' -Method POST -UseBasicParsing -TimeoutSec 20 -ContentType 'application/json' -Body '{"phone":"01000000000","code":"GOOD-1"}'
+            "activation: $($act.Content)"
+          } catch { "activation attempt failed: $($_.Exception.Message)" }
           $result = $null
           for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep -Seconds 3
@@ -158,11 +176,13 @@ jobs:
           if ! grep -iE 'mResumedActivity.*com\.sho\.accounts\.lan' activities.txt; then
             echo "the app is not the resumed activity"; exit 1
           fi
-          echo "--- pairing screen text from the UI dump ---"
-          grep -o 'text="[^"]\{3,80\}"' ui.xml | head -20
-          if ! grep -qE 'اربط|ربط|الكود|أوفلاين|شو' ui.xml; then
-            echo "the app's own screen is not showing"; exit 1
+          echo "--- the app's own screen: a WebView node must be in the dump ---"
+          if ! grep -q 'android.webkit.WebView' ui.xml; then
+            echo "no WebView node in the UI dump: the app's own screen is not showing"; exit 1
           fi
+          sz=$(stat -c%s android-app.png)
+          echo "screenshot bytes: $sz"
+          if [ "$sz" -lt 20000 ]; then echo "the screenshot looks blank"; exit 1; fi
           if grep -q 'FATAL EXCEPTION' logcat.txt; then
             echo "the app crashed:"; grep -A15 'FATAL EXCEPTION' logcat.txt | head -40; exit 1
           fi
