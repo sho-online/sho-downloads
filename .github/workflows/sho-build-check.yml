@@ -344,7 +344,11 @@ jobs:
           $p = Start-Process -FilePath $un.FullName -ArgumentList '/S' -PassThru
           $done = $p.WaitForExit(300000)
           "uninstaller exited: $done code $($p.ExitCode)"
-          Start-Sleep -Seconds 6
+          # the uninstaller runs its copy from %TEMP% and a 234MB install takes longer than a few
+          # seconds to remove, so wait for the folder to go instead of sampling once
+          $waited = 0
+          while ((Test-Path $dir) -and ($waited -lt 150)) { Start-Sleep -Seconds 3; $waited += 3 }
+          "waited $waited s for the build folder to go"
           if (Test-Path $dir) {
             "left behind:"; Get-ChildItem $dir -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 10 | ForEach-Object { "  $($_.Name)" }
             Write-Error "the build folder survived the uninstall: $dir"
