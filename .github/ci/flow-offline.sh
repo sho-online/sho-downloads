@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Offline functional smoke: activate with a real panel code, add a product, sell it,
+# restart the app and prove the sale, the total and the stock survived.
+set -u
+FAIL=0
+pass() { echo "PASS: $*"; }
+fail() { echo "FAIL: $*"; FAIL=1; }
+PKG=com.sho.accounts
+PANEL=https://sho-license.nada3tia-1100.workers.dev
+PHONE=${PHONE:-01000000777}
+SERIAL=${SERIAL:?}
+JAR=/tmp/lic.jar
+
+sock() { adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r'; }
+forward() { adb forward --remove tcp:9222 >/dev/null 2>&1 || true; local s; s=$(sock); [ -z "$s" ] && return 1; adb forward tcp:9222 localabstract:"$s" >/dev/null 2>&1; }
+page_text() { EXPR='document.body.innerText' node /tmp/cdp/eval.mjs 2>/dev/null || true; }
+ev() { EXPR="$1" node /tmp/cdp/eval.mjs 2>/dev/null || true; }
+
+echo "== 1. install and launch the offline app"
+adb uninstall $PKG >/dev/null 2>&1 || true
+adb install -r offline.apk || { echo "FAIL: install"; exit 1; }
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+
+echo "== 2. read the device code from the app's own screen"
+DEV=""
+for i in $(seq 1 24); do
+  if forward; then
+    T=$(page_text)
+    DEV=$(printf '%s' "$T" | grep -o 'SHO-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}' | head -1)
+    [ -n "$DEV" ] && break
+  fi
+  sleep 5
+done
+if [ -n "$DEV" ]; then pass "the app shows its device code $DEV"; else fail "the app never showed a device code"; exit 1; fi
+
+echo "== 3. the licence panel issues a real activation code for that device"
+curl -sS -c $JAR -X POST -H 'Content-Type: application/json' \
+  -d "{\"user\":\"$LIC_USER\",\"passcode\":\"$LIC_PASS\"}" "$PANEL/api/admin/login" -o /tmp/login.json
+if grep -q '"ok":true' /tmp/login.json; then pass "panel login"; else fail "panel login: $(head -c 200 /tmp/login.json)"; exit 1; fi
+curl -sS -b $JAR -X POST -H 'Content-Type: application/json' -d '{"device":"SHO-13AF-F91D-2FD1"}' "$PANEL/api/admin/unbind" -o /tmp/unbind.json
+echo "unbind stale device: $(head -c 160 /tmp/unbind.json)"
+curl -sS -b $JAR -X POST -H 'Content-Type: application/json' \
+  -d "{\"serial\":\"$SERIAL\",\"device\":\"$DEV\"}" "$PANEL/api/admin/code" -o /tmp/code.json
+CODE=$(python3 -c "import json;d=json.load(open('/tmp/code.json'));print(d.get('code') or d.get('activation') or d.get('value') or '')" 2>/dev/null)
+if [ -n "$CODE" ]; then pass "panel returned an activation code"; else fail "panel returned no code: $(head -c 200 /tmp/code.json)"; exit 1; fi
+
+echo "== 4. activate the app with that code"
+R=$(ev "fetch('/api/activate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({phone:'$PHONE',code:'$CODE'})}).then(r=>r.text())")
+echo "activate response: ${R:0:220}"
+case "$R" in *'"ok":true'*) pass "the app accepted the real code";; *) fail "activation failed: ${R:0:200}";; esac
+ev "location.reload(); 'reloaded'" >/dev/null
+OK=""
+for i in $(seq 1 24); do
+  sleep 5
+  if forward; then T=$(page_text); case "$T" in *'كود الجهاز'*) ;; *) OK=1; break;; esac; fi
+done
+if [ -n "$OK" ]; then pass "the app left the activation screen and opened the shop"; else fail "the app stayed on the activation screen after activation"; fi
+adb exec-out screencap -p > shot-after-activation.png || true
+
+echo "== 5. add a product"
+P=$(ev "fetch('/api/products',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'منتج فحص أندرويد',qty:5,cost:10,price:15})}).then(r=>r.text())")
+echo "product response: ${P:0:220}"
+case "$P" in *'"ok":true'*) pass "the product was created";; *) fail "product creation failed: ${P:0:200}";; esac
+PID=$(python3 -c "import json,sys;d=json.loads('''$P''');print(d.get('id') or (d.get('product') or {}).get('id') or '')" 2>/dev/null || true)
+if [ -z "$PID" ]; then
+  PID=$(ev "fetch('/api/bootstrap').then(r=>r.json()).then(j=>{const p=(j.products||[]).find(x=>x.name==='منتج فحص أندرويد');return p?String(p.id):'';})" | tr -d '"')
+fi
+echo "product id: $PID"
+[ -n "$PID" ] && pass "the product is in the shop with id $PID" || fail "could not read the new product back"
+
+echo "== 6. sell two of it"
+S=$(ev "fetch('/api/sales',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({productId:$PID,qty:2,method:'cash'})}).then(r=>r.text())")
+echo "sale response: ${S:0:220}"
+case "$S" in *'"ok":true'*) pass "the sale was recorded";; *) fail "sale failed: ${S:0:200}";; esac
+
+echo "== 7. restart the app and read the shop back"
+adb shell am force-stop $PKG
+sleep 3
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+B=""
+for i in $(seq 1 24); do
+  sleep 5
+  if forward; then B=$(ev "fetch('/api/bootstrap').then(r=>r.json()).then(j=>JSON.stringify({sales:(j.sales||[]).length,total:(j.sales||[]).reduce((s,x)=>s+Number(x.total||0),0),qty:((j.products||[]).find(p=>p.name==='منتج فحص أندرويد')||{}).qty}))" | tr -d '"'); [ -n "$B" ] && break; fi
+done
+echo "after restart: $B"
+python3 - "$B" <<'PY'
+import json,sys
+raw=sys.argv[1].replace('\\"','"')
+try: d=json.loads(raw)
+except Exception as e: print('FAIL: could not read the shop back after restart:', raw[:200]); raise SystemExit(1)
+sales=int(d.get('sales') or 0); total=float(d.get('total') or 0); qty=float(d.get('qty'))
+ok = sales==1 and abs(total-30.0)<0.01 and abs(qty-3.0)<0.001
+print(('PASS' if ok else 'FAIL') + f": after restart sales={sales} total={total} stock={qty} (expected sales=1 total=30 stock=3)")
+raise SystemExit(0 if ok else 1)
+PY
+[ $? -eq 0 ] || FAIL=1
+adb exec-out screencap -p > shot-after-restart.png || true
+
+if [ "$FAIL" -eq 0 ]; then echo "PASS: the offline functional flow worked end to end"; else echo "FAIL: one or more offline steps failed (see above)"; fi
+exit $FAIL

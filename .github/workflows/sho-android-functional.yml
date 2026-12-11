@@ -1,0 +1,78 @@
+name: Sho Android functional smoke
+on:
+  workflow_dispatch:
+    inputs:
+      offline_apk_url:
+        description: 'Offline APK under test'
+        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Android-offline-2.10.apk'
+      licence_serial:
+        description: 'Test licence serial'
+        default: 'SHO-C9XN-2B28-ZAD5'
+      shop_phone:
+        description: 'Phone registered on the test licence'
+        default: '01000000777'
+permissions:
+  contents: read
+jobs:
+  offline-flow:
+    name: Offline — activate, add a product, sell it, restart and check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the APK
+        run: |
+          set -e
+          curl -sSL -o offline.apk "${{ inputs.offline_apk_url }}"
+          ls -l offline.apk
+
+      - name: Prepare the CDP helpers
+        run: |
+          mkdir -p /tmp/cdp && cd /tmp/cdp && npm init -y >/dev/null 2>&1 && npm i ws@8 --no-audit --no-fund >/dev/null 2>&1
+          cat > /tmp/cdp/eval.mjs <<'JS'
+          import WebSocket from 'ws';
+          const port = process.env.CDP_PORT || '9222';
+          const expr = process.env.EXPR || 'document.body.innerText';
+          const res = await fetch(`http://127.0.0.1:${port}/json`);
+          const pages = await res.json();
+          const page = pages.find(p => p.type === 'page') || pages[0];
+          if (!page) { console.log('NO_PAGE'); process.exit(2); }
+          const ws = new WebSocket(page.webSocketDebuggerUrl);
+          await new Promise(r => ws.on('open', r));
+          const id = 1;
+          ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } }));
+          const out = await new Promise((resolve) => {
+            const t = setTimeout(() => resolve('TIMEOUT'), 40000);
+            ws.on('message', (m) => { const d = JSON.parse(m.toString()); if (d.id === id) { clearTimeout(t); const r = d.result && d.result.result; resolve(JSON.stringify(r ? (r.value !== undefined ? r.value : r.description) : d)); } });
+          });
+          console.log(typeof out === 'string' ? out : JSON.stringify(out));
+          try { ws.close(); } catch (e) {}
+          JS
+          echo "helper ready"
+
+      - name: Run the flow on Android 13
+        env:
+          LIC_USER: ${{ secrets.LIC_USER }}
+          LIC_PASS: ${{ secrets.LIC_PASS }}
+          SERIAL: ${{ inputs.licence_serial }}
+          PHONE: ${{ inputs.shop_phone }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: bash .github/ci/flow-offline.sh
+
+      - name: Keep the proof
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: functional-proof
+          path: |
+            *.png
+            *.txt
