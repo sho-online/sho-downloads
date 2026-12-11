@@ -14,10 +14,10 @@ on:
         default: 'Sho-CI-TestRig-v31.41-final31.exe'
       offline_url:
         description: 'Full download URL for the installer under test'
-        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final43.exe'
+        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final44.exe'
       expected_md5:
         description: 'Expected md5 of the installer (empty to skip the check)'
-        default: '1387d3d64adb590bc604686b87a0194a'
+        default: '66cb1904df96cee6e8767fe1099684ad'
       online_asset:
         description: 'Windows online installer asset name (empty to skip)'
         default: ''
@@ -335,7 +335,7 @@ jobs:
           "uninstaller exited: $done code $($p.ExitCode)"
           Start-Sleep -Seconds 6
           if (Test-Path $dir) {
-            "left behind:"; Get-ChildItem $dir -Recurse -ErrorAction SilentlyContinue | Select-Object -First 10 | ForEach-Object { "  $($_.Name)" }
+            "left behind:"; Get-ChildItem $dir -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 10 | ForEach-Object { "  $($_.Name)" }
             Write-Error "the build folder survived the uninstall: $dir"
             exit 1
           }
