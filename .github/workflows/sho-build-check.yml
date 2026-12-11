@@ -25,7 +25,7 @@ on:
         default: 'Sho-Android-lan-0.5.apk'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows:
@@ -33,7 +33,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Download the installer under test
         shell: pwsh
@@ -127,13 +127,38 @@ jobs:
           "pair/info body: $body"
           if ($body -notmatch '"ok"|"lan"|"code"|"host"') { Write-Error "LAN endpoint did not return the pair info"; exit 1 }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: windows-proof
           path: |
             ${{ runner.temp }}/windows-app.png
             ${{ runner.temp }}/pair-info.txt
+
+      - name: Publish the Windows proof image
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $src = Join-Path $env:RUNNER_TEMP 'windows-app.png'
+          if (-not (Test-Path $src)) { Write-Host 'no proof image, nothing to publish'; exit 0 }
+          $repo = "${{ github.repository }}"
+          gh api "repos/$repo/git/ref/heads/ci-proof" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh api -X POST "repos/$repo/git/refs" -f ref=refs/heads/ci-proof -f sha="${{ github.sha }}" *> $null
+          }
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($src))
+          $sha = (gh api "repos/$repo/contents/latest-windows-proof.png?ref=ci-proof" --jq .sha 2>$null)
+          $body = @{ message = 'CI proof: windows'; content = $b64; branch = 'ci-proof' }
+          if ($sha) { $body.sha = $sha }
+          $body | ConvertTo-Json -Compress | Out-File -FilePath pub-win.json -Encoding utf8
+          try {
+            gh api -X PUT "repos/$repo/contents/latest-windows-proof.png" --input pub-win.json | Out-Null
+            Write-Host 'published latest-windows-proof.png'
+          } catch {
+            Write-Host "publish failed: $($_.Exception.Message)"
+          }
 
       - name: Stage the installed app for the Android job
         if: always()
@@ -151,7 +176,7 @@ jobs:
 
       - name: Keep the installed app for the Android job
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: installed-sho
           path: ${{ runner.temp }}/installed-sho
@@ -173,7 +198,7 @@ jobs:
           nproc
 
       - name: Fetch the app installed by the Windows job
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: installed-sho
           path: sho-installed
@@ -256,7 +281,7 @@ jobs:
           test -s android-app.png
           test -s ui.xml
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-proof
@@ -265,3 +290,26 @@ jobs:
             ui.xml
             activities.txt
             logcat.txt
+
+      - name: Publish the Android proof image
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          if [ ! -s android-app.png ]; then echo "no proof image, nothing to publish"; exit 0; fi
+          REPO="${{ github.repository }}"
+          gh api "repos/$REPO/git/ref/heads/ci-proof" >/dev/null 2>&1 || \
+            gh api -X POST "repos/$REPO/git/refs" -f ref=refs/heads/ci-proof -f sha="${{ github.sha }}" >/dev/null 2>&1 || true
+          SHA=$(gh api "repos/$REPO/contents/latest-android-proof.png?ref=ci-proof" --jq .sha 2>/dev/null || true)
+          B64=$(base64 -w0 android-app.png)
+          if [ -n "$SHA" ]; then
+            jq -n --arg m "CI proof: android" --arg c "$B64" --arg b ci-proof --arg s "$SHA" '{message:$m,content:$c,branch:$b,sha:$s}' > pub-and.json
+          else
+            jq -n --arg m "CI proof: android" --arg c "$B64" --arg b ci-proof '{message:$m,content:$c,branch:$b}' > pub-and.json
+          fi
+          if gh api -X PUT "repos/$REPO/contents/latest-android-proof.png" --input pub-and.json >/dev/null; then
+            echo "published latest-android-proof.png"
+          else
+            echo "publish failed"
+          fi
