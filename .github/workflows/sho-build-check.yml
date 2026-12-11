@@ -60,9 +60,14 @@ jobs:
         shell: pwsh
         run: |
           # CI-only: a throwaway key and a local mock, so the app can be activated on a clean runner.
-          Start-Process -FilePath node -ArgumentList '.github/workflows/ci/mock-license.mjs' -WorkingDirectory "${{ github.workspace }}" -RedirectStandardOutput "$env:RUNNER_TEMP\mock.log" -RedirectStandardError "$env:RUNNER_TEMP\mock.err" -WindowStyle Hidden
-          Start-Sleep -Seconds 3
-          try { (Invoke-WebRequest -Uri 'http://127.0.0.1:8911/api/license/checkin' -Method POST -UseBasicParsing -TimeoutSec 5).Content } catch { Write-Error "the mock licence server did not start"; Get-Content "$env:RUNNER_TEMP\mock.err" -ErrorAction SilentlyContinue; exit 1 }
+          $node = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
+          if (-not $node) { $node = (Get-Command node).Source }
+          "node: $node"
+          $args = @('.github/workflows/ci/mock-license.mjs')
+          $p = Start-Process -FilePath $node -ArgumentList $args -WorkingDirectory "${{ github.workspace }}" -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\mock.log" -RedirectStandardError "$env:RUNNER_TEMP\mock.err"
+          Start-Sleep -Seconds 4
+          if ($p.HasExited) { "the mock exited with $($p.ExitCode)"; Get-Content "$env:RUNNER_TEMP\mock.err" -ErrorAction SilentlyContinue; Get-Content "$env:RUNNER_TEMP\mock.log" -ErrorAction SilentlyContinue; exit 1 }
+          try { "mock: " + (Invoke-WebRequest -Uri 'http://127.0.0.1:8911/api/license/checkin' -Method POST -UseBasicParsing -TimeoutSec 8).Content } catch { Write-Error "the mock licence server did not answer"; Get-Content "$env:RUNNER_TEMP\mock.err" -ErrorAction SilentlyContinue; exit 1 }
 
       - name: Launch the app and prove the LAN server answers
         shell: pwsh
