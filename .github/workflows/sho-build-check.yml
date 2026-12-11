@@ -14,10 +14,10 @@ on:
         default: 'Sho-CI-TestRig-v31.41-final31.exe'
       offline_url:
         description: 'Full download URL for the installer under test'
-        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final37.exe'
+        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final38.exe'
       expected_md5:
         description: 'Expected md5 of the installer (empty to skip the check)'
-        default: '39146410eccff4ff29df6b09bc56084e'
+        default: 'b1a02238e4c3ca8e4481ac1633286414'
       online_asset:
         description: 'Windows online installer asset name (empty to skip)'
         default: ''
@@ -39,7 +39,7 @@ jobs:
       - name: Download the installer under test
         shell: pwsh
         run: |
-          $u = "${{ inputs.offline_url || 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final37.exe' }}"
+          $u = "${{ inputs.offline_url || 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final38.exe' }}"
           $out = "$env:RUNNER_TEMP\setup.exe"
           Write-Host "downloading $u"
           Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
@@ -47,7 +47,7 @@ jobs:
           "installer bytes: $($f.Length)"
           $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
           "md5: $md5"
-          $want = "${{ inputs.expected_md5 || '39146410eccff4ff29df6b09bc56084e' }}"
+          $want = "${{ inputs.expected_md5 || 'b1a02238e4c3ca8e4481ac1633286414' }}"
           if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
           if ($f.Length -lt 100MB) { Write-Error "installer looks truncated"; exit 1 }
 
@@ -448,9 +448,9 @@ jobs:
         run: |
           set -e
           base=https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main
-          curl -sSL -o offline.apk "$base/Sho-Android-offline-2.8.apk"
-          curl -sSL -o online.apk  "$base/Sho-Android-online-2.1.apk"
-          curl -sSL -o lan.apk     "$base/Sho-Android-lan-0.6.apk"
+          curl -sSL -o offline.apk "$base/Sho-Android-offline-2.9.apk"
+          curl -sSL -o online.apk  "$base/Sho-Android-online-2.2.apk"
+          curl -sSL -o lan.apk     "$base/Sho-Android-lan-0.7.apk"
           ls -l *.apk
 
       - name: Prepare the WebView reader
