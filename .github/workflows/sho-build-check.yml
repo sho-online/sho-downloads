@@ -1,6 +1,8 @@
 name: Sho build check
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       release_tag:
@@ -36,7 +38,7 @@ jobs:
       - name: Download the installer under test
         shell: pwsh
         run: |
-          $u = "${{ inputs.offline_url }}"
+          $u = "${{ inputs.offline_url || 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final35.exe' }}"
           $out = "$env:RUNNER_TEMP\setup.exe"
           Write-Host "downloading $u"
           Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
@@ -44,7 +46,7 @@ jobs:
           "installer bytes: $($f.Length)"
           $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
           "md5: $md5"
-          $want = "${{ inputs.expected_md5 }}"
+          $want = "${{ inputs.expected_md5 || '51d601c3a91541f1444a67fdc648e2fb' }}"
           if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
           if ($f.Length -lt 100MB) { Write-Error "installer looks truncated"; exit 1 }
 
@@ -178,7 +180,7 @@ jobs:
 
       - name: Download APK from the release
         run: |
-          curl -sSL -o lan.apk "https://github.com/sho-online/sho-downloads/releases/download/${{ inputs.release_tag }}/${{ inputs.apk_asset }}"
+          curl -sSL -o lan.apk "https://github.com/sho-online/sho-downloads/releases/download/${{ inputs.release_tag || 'v31.41-2.4' }}/${{ inputs.apk_asset || 'Sho-Android-lan-0.5.apk' }}"
           ls -l lan.apk
           test "$(stat -c%s lan.apk)" -gt 1000000
 
