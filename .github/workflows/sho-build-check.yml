@@ -1,0 +1,156 @@
+name: Sho build check
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag holding the builds'
+        default: 'v31.41-2.4'
+      offline_asset:
+        description: 'Windows offline installer asset name'
+        default: 'Sho-Offline-Setup-v31.41-final30.exe'
+      online_asset:
+        description: 'Windows online installer asset name (empty to skip)'
+        default: ''
+      apk_asset:
+        description: 'Android APK asset name'
+        default: 'Sho-Android-lan-0.5.apk'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows install + LAN check
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download installer from the release
+        shell: pwsh
+        run: |
+          $u = "https://github.com/sho-online/sho-downloads/releases/download/${{ inputs.release_tag }}/${{ inputs.offline_asset }}"
+          Write-Host "downloading $u"
+          Invoke-WebRequest -Uri $u -OutFile "$env:RUNNER_TEMP\setup.exe" -UseBasicParsing
+          $f = Get-Item "$env:RUNNER_TEMP\setup.exe"
+          "installer bytes: $($f.Length)"
+          if ($f.Length -lt 100MB) { Write-Error "installer looks truncated"; exit 1 }
+
+      - name: Silent install
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\setup.exe" -ArgumentList '/S' -PassThru
+          $done = $p.WaitForExit(600000)
+          if (-not $done) {
+            Write-Warning "installer still running after 10 minutes (a UAC prompt cannot be answered here); killing it"
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          } else {
+            "installer exit code: $($p.ExitCode)"
+          }
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          if (-not (Test-Path $root)) { Write-Error "install dir missing: $root"; exit 1 }
+          "installed under: $root"
+          Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
+
+      - name: Launch the app and prove the LAN server answers
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $exe = Get-ChildItem $root -Recurse -Filter 'Sho Offline.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { Write-Error "app executable not found under $root"; exit 1 }
+          "launching $($exe.FullName)"
+          Start-Process -FilePath $exe.FullName
+          $result = $null
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Seconds 3
+            try {
+              $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/api/pair/info' -UseBasicParsing -TimeoutSec 5
+              if ($r.StatusCode -eq 200) { $result = $r.Content; break }
+            } catch { }
+          }
+          if ($result) {
+            "pair/info answered: $result"
+            Set-Content -Path "$env:RUNNER_TEMP\pair-info.txt" -Value $result
+          } else {
+            Set-Content -Path "$env:RUNNER_TEMP\pair-info.txt" -Value 'NO ANSWER from http://127.0.0.1:8787/api/pair/info'
+          }
+          Get-Process | Where-Object { $_.ProcessName -match 'Sho|node' } | Select-Object ProcessName, Id | Format-Table | Out-String | Write-Host
+
+      - name: Screenshot proof
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $vs.Width, $vs.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($vs.Left, $vs.Top, 0, 0, $bmp.Size)
+          $out = Join-Path $env:RUNNER_TEMP 'windows-app.png'
+          $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
+          "saved $out ($($vs.Width)x$($vs.Height))"
+
+      - name: Assert the LAN endpoint answered
+        shell: pwsh
+        run: |
+          $p = "$env:RUNNER_TEMP\pair-info.txt"
+          if (-not (Test-Path $p)) { Write-Error "no result file"; exit 1 }
+          $body = Get-Content $p -Raw
+          "pair/info body: $body"
+          if ($body -notmatch '"ok"|"lan"|"code"|"host"') { Write-Error "LAN endpoint did not return the pair info"; exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-proof
+          path: |
+            ${{ runner.temp }}/windows-app.png
+            ${{ runner.temp }}/pair-info.txt
+
+  android:
+    name: Android install + launch check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download APK from the release
+        run: |
+          curl -sSL -o lan.apk "https://github.com/sho-online/sho-downloads/releases/download/${{ inputs.release_tag }}/${{ inputs.apk_asset }}"
+          ls -l lan.apk
+          test "$(stat -c%s lan.apk)" -gt 1000000
+
+      - name: "Emulator install, launch, UI dump, screenshot"
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r lan.apk
+            adb shell am start -n com.sho.accounts.lan/com.sho.app.MainActivity
+            sleep 20
+            adb shell dumpsys activity activities > activities.txt || true
+            adb shell uiautomator dump /sdcard/ui.xml || true
+            adb pull /sdcard/ui.xml ui.xml || true
+            adb exec-out screencap -p > android-app.png || true
+            adb logcat -d > logcat.txt || true
+            echo "--- top activity ---"
+            grep -iE 'mResumedActivity|topResumedActivity' activities.txt | head -5 || true
+
+      - name: Assert the app is the foreground activity and did not crash
+        run: |
+          if ! grep -qi 'com.sho.accounts.lan' activities.txt; then echo "app is not in the foreground"; exit 1; fi
+          if grep -q 'FATAL EXCEPTION' logcat.txt; then
+            echo "the app crashed:"; grep -A15 'FATAL EXCEPTION' logcat.txt | head -40; exit 1
+          fi
+          echo "app launched and stayed up"
+          test -s android-app.png
+          test -s ui.xml
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-proof
+          path: |
+            android-app.png
+            ui.xml
+            activities.txt
+            logcat.txt
