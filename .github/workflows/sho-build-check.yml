@@ -24,6 +24,9 @@ on:
       apk_asset:
         description: 'Android APK asset name'
         default: 'Sho-Android-lan-0.5.apk'
+      android_api_level:
+        description: 'Android API level for the rebuilt-APK emulator'
+        default: '30'
       offline_apk_url:
         description: 'Offline APK under test (default: today build)'
         default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Android-offline-2.10.apk'
@@ -547,7 +550,7 @@ jobs:
       - name: Install each APK on Android 11 and prove it gets past the boot
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ inputs.android_api_level || 30 }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
