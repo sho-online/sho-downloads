@@ -42,7 +42,7 @@ jobs:
       - name: Download the installer under test
         shell: pwsh
         run: |
-          $u = "${{ inputs.offline_url || 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final43.exe' }}"
+          $u = "${{ inputs.offline_url || 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final45.exe' }}"
           $out = "$env:RUNNER_TEMP\setup.exe"
           Write-Host "downloading $u"
           Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
@@ -50,7 +50,7 @@ jobs:
           "installer bytes: $($f.Length)"
           $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
           "md5: $md5"
-          $want = "${{ inputs.expected_md5 || '1387d3d64adb590bc604686b87a0194a' }}"
+          $want = "${{ inputs.expected_md5 || '5052b1bd009696962e4cdd078300170e' }}"
           if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
           if ($f.Length -lt 100MB) { Write-Error "installer looks truncated"; exit 1 }
 
@@ -376,11 +376,9 @@ jobs:
 
       - name: Download APK from the release
         run: |
-          if [ -n "${{ inputs.apk_url }}" ]; then
-            curl -sSL -o lan.apk "${{ inputs.apk_url }}"
-          else
-          curl -sSL -o lan.apk "https://github.com/sho-online/sho-downloads/releases/download/${{ inputs.release_tag || 'v31.41-2.4' }}/${{ inputs.apk_asset || 'Sho-Android-lan-0.5.apk' }}"
-          fi
+          U="${{ inputs.apk_url }}"
+          if [ -z "$U" ]; then U="https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Android-lan-0.8.apk"; fi
+          curl -sSL -o lan.apk "$U"
           ls -l lan.apk
           test "$(stat -c%s lan.apk)" -gt 1000000
 
@@ -564,22 +562,8 @@ jobs:
             # (Dec 11) two harness defects: pidof finds nothing because Android truncates the process
             # name to 15 chars, and a single read after 60s was too early on a runner with no KVM.
             # Find the WebView devtools socket by name and give the app up to four minutes.
-            read_text() {
-              adb forward --remove tcp:9222 >/dev/null 2>&1 || true
-              SOCK=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r')
-              echo "devtools socket: [$SOCK]"
-              if [ -z "$SOCK" ]; then echo "NO_DEVTOOLS_SOCKET"; return 0; fi
-              adb forward tcp:9222 localabstract:$SOCK >/dev/null 2>&1 || true
-              node /tmp/cdp/read.mjs 2>&1 || true
-            }
             adb shell monkey -p com.sho.accounts -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-            for i in $(seq 1 16); do
-              adb exec-out screencap -p > shot-offline-$i.png || true
-              read_text > offline-text.txt 2>&1 || true
-              echo "--- offline screen at $((i*15))s ---"; head -25 offline-text.txt
-              if grep -q "كود الجهاز" offline-text.txt; then echo "offline reached its activation screen after $((i*15))s"; break; fi
-              sleep 15
-            done
+            for i in $(seq 1 16); do adb exec-out screencap -p > shot-offline-$i.png || true; adb forward --remove tcp:9222 >/dev/null 2>&1 || true; SOCK=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r'); echo "devtools socket: [$SOCK]"; adb forward tcp:9222 localabstract:$SOCK >/dev/null 2>&1 || true; node /tmp/cdp/read.mjs > offline-text.txt 2>&1 || true; echo "--- offline screen at $((i*15))s ---"; head -25 offline-text.txt; if grep -q "كود الجهاز" offline-text.txt; then echo "offline reached its activation screen after $((i*15))s"; break; fi; sleep 15; done
             adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui.xml ui-offline.xml >/dev/null 2>&1 || true
             adb logcat -d > logcat-offline.txt 2>/dev/null || true
@@ -610,12 +594,7 @@ jobs:
             adb shell uiautomator dump /sdcard/ui2.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui2.xml ui-offline-after-empty.xml >/dev/null 2>&1 || true
             adb exec-out screencap -p > shot-offline-after-empty.png || true
-            for i in $(seq 1 8); do
-              read_text > offline-text-after-empty.txt 2>&1 || true
-              echo "--- offline screen after the empty db at $((i*15))s ---"; head -25 offline-text-after-empty.txt
-              if grep -q "كود الجهاز" offline-text-after-empty.txt; then break; fi
-              sleep 15
-            done
+            for i in $(seq 1 8); do adb forward --remove tcp:9222 >/dev/null 2>&1 || true; SOCK2=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r'); echo "devtools socket after empty db: [$SOCK2]"; adb forward tcp:9222 localabstract:$SOCK2 >/dev/null 2>&1 || true; node /tmp/cdp/read.mjs > offline-text-after-empty.txt 2>&1 || true; echo "--- offline screen after the empty db at $((i*15))s ---"; head -25 offline-text-after-empty.txt; if grep -q "كود الجهاز" offline-text-after-empty.txt; then break; fi; sleep 15; done
             echo "--- offline page text after emptying the database ---"; head -30 offline-text-after-empty.txt
             if grep -q "حصلت مشكلة" offline-text-after-empty.txt; then echo "the app died after an empty database"; exit 1; fi
             if grep -q "كود الجهاز" offline-text-after-empty.txt; then echo "the app opened normally after the database was emptied"; else echo "the app did not reach its screen after the database was emptied"; exit 1; fi
