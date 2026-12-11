@@ -1,0 +1,42 @@
+name: Sho Android results publisher
+
+on:
+  workflow_run:
+    workflows: ["Sho Android deep test"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run id of Sho Android deep test'
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download the deep-test artifacts
+        uses: actions/download-artifact@v4
+        with:
+          run-id: ${{ inputs.run_id || github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: results
+      - name: Publish the text results on a branch
+        run: |
+          set -e
+          git config user.name "sho-ci"
+          git config user.email "ci@sho.local"
+          git checkout -B ci-results
+          rm -rf ci-results-dir
+          mkdir -p ci-results-dir
+          find results -type f \( -name '*.log' -o -name 'summary-*.json' -o -name 'ui-*.xml' \) -size -2M -exec cp --parents {} ci-results-dir/ \;
+          echo "publishing:"; find ci-results-dir -type f | head -40
+          git add -A ci-results-dir
+          git commit -m "CI results for run ${{ inputs.run_id || github.event.workflow_run.id }}" || echo "nothing to commit"
+          git push -f origin ci-results
