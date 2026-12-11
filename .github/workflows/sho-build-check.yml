@@ -11,7 +11,10 @@ on:
         default: 'Sho-CI-TestRig-v31.41-final31.exe'
       offline_url:
         description: 'Full download URL for the installer under test'
-        default: 'https://github.com/sho-online/sho-downloads/releases/download/v31.41-2.4/Sho-Offline-Setup-v31.41-final33.exe'
+        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final35.exe'
+      expected_md5:
+        description: 'Expected md5 of the installer (empty to skip the check)'
+        default: '51d601c3a91541f1444a67fdc648e2fb'
       online_asset:
         description: 'Windows online installer asset name (empty to skip)'
         default: ''
@@ -30,28 +33,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download installer parts and reassemble
+      - name: Download the installer under test
         shell: pwsh
         run: |
-          # The parts live in a public test release (sho-ci-fixtures). Anonymous API: no token needed.
-          $rel = "${{ inputs.release_tag }}"
-          $api = "https://api.github.com/repos/sho-online/sho-ci-fixtures/releases/tags/$rel"
-          $j = Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'sho-ci' } -TimeoutSec 60
-          $assets = $j.assets | Sort-Object { if ($_.name -match 'part-(\d+)$') { [int]$Matches[1] } else { 999 } }
-          if (-not $assets) { Write-Error "no assets on release $rel"; exit 1 }
-          "assets: " + (($assets | ForEach-Object { $_.name }) -join ', ')
+          $u = "${{ inputs.offline_url }}"
           $out = "$env:RUNNER_TEMP\setup.exe"
-          $fs = [System.IO.File]::Create($out)
-          foreach ($a in $assets) {
-            Invoke-WebRequest -Uri $a.browser_download_url -OutFile "$env:RUNNER_TEMP\p.part" -UseBasicParsing -TimeoutSec 600
-            $b = [System.IO.File]::ReadAllBytes("$env:RUNNER_TEMP\p.part")
-            $fs.Write($b, 0, $b.Length)
-            "wrote $($b.Length) bytes from $($a.name)"
-          }
-          $fs.Close()
+          Write-Host "downloading $u"
+          Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
           $f = Get-Item $out
           "installer bytes: $($f.Length)"
-          "md5: " + (Get-FileHash $out -Algorithm MD5).Hash
+          $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
+          "md5: $md5"
+          $want = "${{ inputs.expected_md5 }}"
+          if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
           if ($f.Length -lt 100MB) { Write-Error "installer looks truncated"; exit 1 }
 
       - name: Silent install
