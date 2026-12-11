@@ -37,7 +37,7 @@ jobs:
           $rel = "${{ inputs.release_tag }}"
           $api = "https://api.github.com/repos/sho-online/sho-ci-fixtures/releases/tags/$rel"
           $j = Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'sho-ci' } -TimeoutSec 60
-          $assets = $j.assets | Sort-Object name
+          $assets = $j.assets | Sort-Object { if ($_.name -match 'part-(\d+)$') { [int]$Matches[1] } else { 999 } }
           if (-not $assets) { Write-Error "no assets on release $rel"; exit 1 }
           "assets: " + (($assets | ForEach-Object { $_.name }) -join ', ')
           $out = "$env:RUNNER_TEMP\setup.exe"
