@@ -1,0 +1,63 @@
+[0s] === Sho Android deep test: online pkg com.sho.accounts.online ===
+[0s] sdk 30 model sdk_gphone_x86_64 size Physical size: 320x640
+[1s] apk: -rw-r--r-- 1 runner runner 517706 Dec 11 14:42 online.apk
+[1s] PASS apk sha256 present - 7e391d1b1cad7819e06e1aa298f5fc3738206c9aa5d3d0e43d69fc22a7d4fccc
+[4s] PASS install online.apk - Performing Streamed Install
+Success
+
+[4s] package info: versionCode=9 minSdk=21 targetSdk=34 |     versionName=2.0 |     firstInstallTime=2026-12-11 14:43:45
+[4s] PASS package present com.sho.accounts.online - versionCode=9 minSdk=21 targetSdk=34
+    versionName=2.0
+    firstInstallTime=2026-12-11 14:43:45
+[6s] am start: Starting: Intent { cmp=com.sho.accounts.online/com.sho.app.MainActivity } | Status: ok | LaunchState: COLD | Activity: com.sho.accounts.online/com.sho.app.MainActivity | TotalTime: 1217 | WaitTime: 1221 | Complete
+[17s] PASS launch without crash (first-launch) 
+[17s] PASS app is the resumed activity (first-launch) - mResumedActivity: ActivityRecord{63d70e0 u0 com.sho.accounts.online/com.sho.app.MainActivity t9}
+Failed to write while dumping service activity: Broken pipe
+[17s] PASS cold start time under 8s - TotalTime=1217ms
+[17s] devtools socket found: pid 3383
+[19s] targets: https://bel-app.nada3tia-1100.workers.dev/app/gate.html | https://bel-app.nada3tia-1100.workers.dev/sw.js
+[19s] PASS WebView devtools socket (enables DOM-level checks) - attached to https://bel-app.nada3tia-1100.workers.dev/app/gate.html
+[22s] ui[first-screen]: 5 nodes, 1 webview, texts: 
+[22s] dom[first-screen]: تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من المالك. رقم الموبايل المسجل عند المالك كود التفعيل (من المالك) فعّل الجهازتحقق من التفعيلاطلب كود جديد v31.41 · بياناتك بتتخزن على الجهاز نفسه.
+[22s] applog[first-screen]: {"version":"v31.41","licence":"no_license","edition":"online","log":["ready; licence=no_license"]}
+[22s] first boot text: تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من المالك. رقم الموبايل المسجل عند المالك كود التفعيل (من المالك) فعّل الجهازتحقق من التفعيلاطلب كود جديد v31.41 · بياناتك بتتخزن على الجهاز نفسه
+[22s] PASS first boot reaches a usable screen - تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من ال
+[22s] PASS activation skipped (no serial supplied) - serial empty
+[28s] PASS airplane mode: app stays up - تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من المالك. رقم الموبايل المسجل عند المالك كود
+[45s] PASS network returns: app recovers - تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من المالك. رقم الموبايل المسجل عند المالك كود
+[49s] PASS rotation to landscape survives - تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من ال
+[49s] window after rotation: mCurrentFocus=Window{6d6e839 u0 com.sho.accounts.online/com.sho.app.MainActivity}
+[52s] PASS rotation back to portrait survives - تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من ال
+[55s] am start: Starting: Intent { cmp=com.sho.accounts.online/com.sho.app.MainActivity } | Status: ok | LaunchState: COLD | Activity: com.sho.accounts.online/com.sho.app.MainActivity | TotalTime: 633 | WaitTime: 635 | Complete
+[64s] PASS launch without crash (kill-relaunch) 
+[64s] PASS app is the resumed activity (kill-relaunch) - mResumedActivity: ActivityRecord{3181394 u0 com.sho.accounts.online/com.sho.app.MainActivity t10}
+Failed to write while dumping service activity: Broken pipe
+[104s] FAIL kill + relaunch recovers the app 
+[104s] FAIL no JS console errors during the run - LOG Failed to load resource: the server responded with a status of 401 ()
+
+================ SUMMARY (online) ================
+PASS  apk sha256 present  ::  7e391d1b1cad7819e06e1aa298f5fc3738206c9aa5d3d0e43d69fc22a7d4fccc
+PASS  install online.apk  ::  Performing Streamed Install
+Success
+
+PASS  package present com.sho.accounts.online  ::  versionCode=9 minSdk=21 targetSdk=34
+    versionName=2.0
+    firstInstallTime=2026-12-11 14:43:45
+PASS  launch without crash (first-launch)
+PASS  app is the resumed activity (first-launch)  ::  mResumedActivity: ActivityRecord{63d70e0 u0 com.sho.accounts.online/com.sho.app.MainActivity t9}
+Failed to write while dumping service activity: Broken pipe
+PASS  cold start time under 8s  ::  TotalTime=1217ms
+PASS  WebView devtools socket (enables DOM-level checks)  ::  attached to https://bel-app.nada3tia-1100.workers.dev/app/gate.html
+PASS  first boot reaches a usable screen  ::  تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من ال
+PASS  activation skipped (no serial supplied)  ::  serial empty
+PASS  airplane mode: app stays up  ::  تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من المالك. رقم الموبايل المسجل عند المالك كود
+PASS  network returns: app recovers  ::  تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من المالك. رقم الموبايل المسجل عند المالك كود
+PASS  rotation to landscape survives  ::  تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من ال
+PASS  rotation back to portrait survives  ::  تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من ال
+PASS  launch without crash (kill-relaunch)
+PASS  app is the resumed activity (kill-relaunch)  ::  mResumedActivity: ActivityRecord{3181394 u0 com.sho.accounts.online/com.sho.app.MainActivity t10}
+Failed to write while dumping service activity: Broken pipe
+FAIL  kill + relaunch recovers the app
+FAIL  no JS console errors during the run  ::  LOG Failed to load resource: the server responded with a status of 401 ()
+
+15/17 passed, 2 failed

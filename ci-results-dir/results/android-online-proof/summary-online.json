@@ -1,0 +1,87 @@
+[
+ {
+  "name": "apk sha256 present",
+  "ok": true,
+  "detail": "7e391d1b1cad7819e06e1aa298f5fc3738206c9aa5d3d0e43d69fc22a7d4fccc"
+ },
+ {
+  "name": "install online.apk",
+  "ok": true,
+  "detail": "Performing Streamed Install\nSuccess\n"
+ },
+ {
+  "name": "package present com.sho.accounts.online",
+  "ok": true,
+  "detail": "versionCode=9 minSdk=21 targetSdk=34\n    versionName=2.0\n    firstInstallTime=2026-12-11 14:43:45"
+ },
+ {
+  "name": "launch without crash (first-launch)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "app is the resumed activity (first-launch)",
+  "ok": true,
+  "detail": "mResumedActivity: ActivityRecord{63d70e0 u0 com.sho.accounts.online/com.sho.app.MainActivity t9}\nFailed to write while dumping service activity: Broken pipe"
+ },
+ {
+  "name": "cold start time under 8s",
+  "ok": true,
+  "detail": "TotalTime=1217ms"
+ },
+ {
+  "name": "WebView devtools socket (enables DOM-level checks)",
+  "ok": true,
+  "detail": "attached to https://bel-app.nada3tia-1100.workers.dev/app/gate.html"
+ },
+ {
+  "name": "first boot reaches a usable screen",
+  "ok": true,
+  "detail": "تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من ال"
+ },
+ {
+  "name": "activation skipped (no serial supplied)",
+  "ok": true,
+  "detail": "serial empty"
+ },
+ {
+  "name": "airplane mode: app stays up",
+  "ok": true,
+  "detail": "تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من المالك. رقم الموبايل المسجل عند المالك كود"
+ },
+ {
+  "name": "network returns: app recovers",
+  "ok": true,
+  "detail": "تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من المالك. رقم الموبايل المسجل عند المالك كود"
+ },
+ {
+  "name": "rotation to landscape survives",
+  "ok": true,
+  "detail": "تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من ال"
+ },
+ {
+  "name": "rotation back to portrait survives",
+  "ok": true,
+  "detail": "تفعيل Sho الجهاز ده لسه مش مفعّل. ابعت كود الجهاز للمالك، وهو يبعتلك كود التفعيل. SHO-E06B-BC78-207C انسخ جهاز أساسي جهاز مربوط اكتب كود التفعيل اللي وصلك من ال"
+ },
+ {
+  "name": "launch without crash (kill-relaunch)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "app is the resumed activity (kill-relaunch)",
+  "ok": true,
+  "detail": "mResumedActivity: ActivityRecord{3181394 u0 com.sho.accounts.online/com.sho.app.MainActivity t10}\nFailed to write while dumping service activity: Broken pipe"
+ },
+ {
+  "name": "kill + relaunch recovers the app",
+  "ok": false,
+  "detail": ""
+ },
+ {
+  "name": "no JS console errors during the run",
+  "ok": false,
+  "detail": "LOG Failed to load resource: the server responded with a status of 401 ()"
+ }
+]

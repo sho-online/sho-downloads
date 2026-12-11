@@ -1,0 +1,63 @@
+[0s] === Sho Android deep test: offline pkg com.sho.accounts ===
+[1s] sdk 30 model sdk_gphone_x86_64 size Physical size: 320x640
+[2s] apk: -rw-r--r-- 1 runner runner 6102629 Dec 11 14:42 offline.apk
+[2s] PASS apk sha256 present - 5e11723b126769a91e2d2be7e5284f54a92162682d4cffda0558d9f7d6863d60
+[9s] PASS install offline.apk - Performing Streamed Install
+Success
+
+[9s] package info: versionCode=11 minSdk=21 targetSdk=34 |     versionName=2.0 |     firstInstallTime=2026-12-11 14:44:13
+[9s] PASS package present com.sho.accounts - versionCode=11 minSdk=21 targetSdk=34
+    versionName=2.0
+    firstInstallTime=2026-12-11 14:44:13
+[11s] am start: Starting: Intent { cmp=com.sho.accounts/com.sho.app.MainActivity } | Status: ok | LaunchState: COLD | Activity: com.sho.accounts/com.sho.app.MainActivity | TotalTime: 1445 | WaitTime: 1533 | Complete
+[21s] PASS launch without crash (first-launch) 
+[21s] PASS app is the resumed activity (first-launch) - mResumedActivity: ActivityRecord{40879a7 u0 com.sho.accounts/com.sho.app.MainActivity t9}
+Failed to write while dumping service activity: Broken pipe
+[21s] PASS cold start time under 8s - TotalTime=1445ms
+[21s] devtools socket found: pid 3515
+[23s] targets: https://appassets.androidplatform.net/app/index.html
+[23s] PASS WebView devtools socket (enables DOM-level checks) - attached to https://appassets.androidplatform.net/app/index.html
+[26s] ui[first-screen]: 19 nodes, 2 webview, texts: Sho — حسابات ومبيعات المحل / SHO / حصلت مشكلة وإحنا بنفتح التطبيق. جرّب تاني. / جرّب تاني / دعاء الرزق / اللَّهُمَّ إِنْ كَانَ رِزْقِي فِي السَّمَاءِ فَأَنْزِلْهُ، وَإِنْ كَانَ فِي الْأَرْضِ فَأَخْرِجْهُ، وَإِنْ كَانَ بَعِيدًا فَقَرِّبْهُ، وَإِنْ كَانَ قَرِيبًا فَيَسِّرْهُ، وَإِنْ كَانَ قَلِيلًا فَكَثِّرْهُ، وَإِنْ كَانَ كَثِيرًا فَبَارِكْ لِي فِيهِ. / &#128266; اسمع الدعاء / أنا قرأتها / مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا…
+[26s] dom[first-screen]: حصلت مشكلة وإحنا بنفتح التطبيق. جرّب تاني. جرّب تاني بنجهّز الشاشة… مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا… دعاء الرزق اللَّهُمَّ إِنْ كَانَ رِزْقِي فِي السَّمَاءِ فَأَنْزِلْهُ، وَإِنْ كَانَ فِي الْأَرْضِ فَأَخْرِجْهُ، وَإِنْ كَانَ بَعِيدًا فَقَرِّبْهُ، وَإِنْ كَانَ قَرِيبًا فَيَسِّرْهُ، وَإِنْ كَانَ قَلِيلًا فَكَثِّرْهُ، وَإِنْ كَانَ كَثِيرًا فَبَارِكْ لِي فِيهِ. 🔊 اسمع الدعاء أنا قرأتها مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا…
+[26s] applog[first-screen]: {"version":"v31.41","licence":"boot","tables":null,"log":["init failed: initSqlJs is not a function","boot failed"]}
+[26s] first boot text: حصلت مشكلة وإحنا بنفتح التطبيق. جرّب تاني. جرّب تاني بنجهّز الشاشة… مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا… دعاء الرزق اللَّهُمَّ إِنْ كَانَ رِزْقِي فِي السَّمَاءِ فَأَنْزِلْهُ، وَإِنْ كَانَ فِي الْأَرْضِ فَأَخْرِجْهُ، وَإِنْ كَانَ بَعِيدًا فَقَرِّبْهُ، وَإِنْ كَانَ قَرِيبًا فَيَسِّرْهُ، وَإِنْ كَ
+[26s] FAIL first boot reaches a usable screen - حصلت مشكلة وإحنا بنفتح التطبيق. جرّب تاني. جرّب تاني بنجهّز الشاشة… مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا… دعاء الرزق اللَّهُمَّ إِنْ كَانَ رِزْقِي فِي السَّمَاءِ فَأَنْزِلْهُ، وَإِنْ كَانَ فِي الْأَرْضِ فَأَخْرِجْهُ، وَإِنْ كَانَ بَعِيدًا فَقَرِّبْهُ، وَإِنْ كَانَ قَرِيبًا فَيَسِّرْهُ، وَإِنْ كَ
+[66s] FAIL boot error clears by itself within 40s - حصلت مشكلة وإحنا بنفتح التطبيق. جرّب تاني. جرّب تاني بنجهّز الشاشة… مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا… دعاء الرزق اللَّهُمَّ إِنْ كَانَ رِزْقِي فِي السَّمَاءِ فَأَنْزِلْهُ، وَإِنْ كَانَ فِي الْأَرْضِ فَأَخْرِجْهُ، وَإِنْ كَانَ بَعِيد
+[69s] am start: Starting: Intent { cmp=com.sho.accounts/com.sho.app.MainActivity } | Status: ok | LaunchState: COLD | Activity: com.sho.accounts/com.sho.app.MainActivity | TotalTime: 560 | WaitTime: 562 | Complete
+[89s] PASS launch without crash (second-launch) 
+[89s] PASS app is the resumed activity (second-launch) - mResumedActivity: ActivityRecord{f452142 u0 com.sho.accounts/com.sho.app.MainActivity t10}
+Failed to write while dumping service activity: Broken pipe
+[129s] PASS second launch reaches a usable screen 
+[129s] console/network problems: EXC Uncaught :: SyntaxError: Unexpected token '=' @ https://appassets.androidplatform.net/app/sql-wasm.js:71 | LOG Failed to load resource: the server responded with a status of 404 (Not Found) | LOG Failed to load resource: the server responded with a status of 404 (Not Found)
+[129s] PASS activation skipped (no serial supplied) - serial empty
+[175s] FAIL airplane mode: app stays up 
+DRIVER ERROR Error: cdp timeout Runtime.evaluate
+    at Timeout._onTimeout (file:///home/runner/work/sho-downloads/sho-downloads/.github/workflows/ci/4-drive2.mjs:106:63)
+    at listOnTimeout (node:internal/timers:685:17)
+    at process.processTimers (node:internal/timers:618:7)
+[215s] FAIL driver completed - cdp timeout Runtime.evaluate
+
+================ SUMMARY (offline) ================
+PASS  apk sha256 present  ::  5e11723b126769a91e2d2be7e5284f54a92162682d4cffda0558d9f7d6863d60
+PASS  install offline.apk  ::  Performing Streamed Install
+Success
+
+PASS  package present com.sho.accounts  ::  versionCode=11 minSdk=21 targetSdk=34
+    versionName=2.0
+    firstInstallTime=2026-12-11 14:44:13
+PASS  launch without crash (first-launch)
+PASS  app is the resumed activity (first-launch)  ::  mResumedActivity: ActivityRecord{40879a7 u0 com.sho.accounts/com.sho.app.MainActivity t9}
+Failed to write while dumping service activity: Broken pipe
+PASS  cold start time under 8s  ::  TotalTime=1445ms
+PASS  WebView devtools socket (enables DOM-level checks)  ::  attached to https://appassets.androidplatform.net/app/index.html
+FAIL  first boot reaches a usable screen  ::  حصلت مشكلة وإحنا بنفتح التطبيق. جرّب تاني. جرّب تاني بنجهّز الشاشة… مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا… دعاء الرزق اللَّهُمَّ إِنْ كَانَ رِزْقِي فِي السَّمَاءِ فَأَنْزِلْهُ، وَإِنْ كَانَ فِي الْأَرْضِ فَأَخْرِجْهُ، وَإِنْ كَانَ بَعِيدًا فَقَرِّبْهُ، وَإِنْ كَانَ قَرِيبًا فَيَسِّرْهُ، وَإِنْ كَ
+FAIL  boot error clears by itself within 40s  ::  حصلت مشكلة وإحنا بنفتح التطبيق. جرّب تاني. جرّب تاني بنجهّز الشاشة… مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا… دعاء الرزق اللَّهُمَّ إِنْ كَانَ رِزْقِي فِي السَّمَاءِ فَأَنْزِلْهُ، وَإِنْ كَانَ فِي الْأَرْضِ فَأَخْرِجْهُ، وَإِنْ كَانَ بَعِيد
+PASS  launch without crash (second-launch)
+PASS  app is the resumed activity (second-launch)  ::  mResumedActivity: ActivityRecord{f452142 u0 com.sho.accounts/com.sho.app.MainActivity t10}
+Failed to write while dumping service activity: Broken pipe
+PASS  second launch reaches a usable screen
+PASS  activation skipped (no serial supplied)  ::  serial empty
+FAIL  airplane mode: app stays up
+FAIL  driver completed  ::  cdp timeout Runtime.evaluate
+
+11/15 passed, 4 failed

@@ -1,0 +1,57 @@
+[
+ {
+  "name": "apk sha256 present",
+  "ok": true,
+  "detail": "a44bf05bb3b9d2e2bb94001a6c771ef058695415f718b0f14467b4c0bdde984f"
+ },
+ {
+  "name": "install lan.apk",
+  "ok": true,
+  "detail": "Performing Streamed Install\nSuccess\n"
+ },
+ {
+  "name": "package present com.sho.accounts.lan",
+  "ok": true,
+  "detail": "versionCode=2 minSdk=21 targetSdk=34\n    versionName=0.5\n    firstInstallTime=2026-12-11 14:44:40"
+ },
+ {
+  "name": "launch without crash (first-launch)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "app is the resumed activity (first-launch)",
+  "ok": true,
+  "detail": "mResumedActivity: ActivityRecord{3447d48 u0 com.sho.accounts.lan/com.sho.app.MainActivity t9}\nFailed to write while dumping service activity: Broken pipe"
+ },
+ {
+  "name": "cold start time under 8s",
+  "ok": true,
+  "detail": "TotalTime=1011ms"
+ },
+ {
+  "name": "WebView devtools socket (enables DOM-level checks)",
+  "ok": true,
+  "detail": "attached to https://appassets.androidplatform.net/app/pair.html"
+ },
+ {
+  "name": "lan host answers /api/pair/info",
+  "ok": true,
+  "detail": "{\"ok\":true,\"shop\":\"windows-offline\",\"ver\":\"1.0.0\",\"host\":\"10.1.0.72\",\"port\":8787}"
+ },
+ {
+  "name": "LAN app shows the pairing screen",
+  "ok": true,
+  "detail": "ربط الموبايل بالجهاز الأساسي اكتب اللي مكتوب على شاشة الجهاز الأساسي بالظبط. مفيش جهاز شو رد على الشبكة. اتأكد إن الجهاز الأساسي مفتوح على نفس الواي فاي، أو اكتب البيانات تحت. عنوان الجهاز على الشبكة "
+ },
+ {
+  "name": "host produced a pairing code",
+  "ok": false,
+  "detail": ""
+ },
+ {
+  "name": "no JS console errors during the run",
+  "ok": false,
+  "detail": "LOG Failed to load resource: the server responded with a status of 404 (Not Found)"
+ }
+]

@@ -1,0 +1,57 @@
+[0s] === Sho Android deep test: lan pkg com.sho.accounts.lan ===
+[0s] sdk 30 model sdk_gphone_x86_64 size Physical size: 320x640
+[1s] apk: -rw-r--r-- 1 runner runner 5639646 Dec 11 14:43 lan.apk
+[1s] PASS apk sha256 present - a44bf05bb3b9d2e2bb94001a6c771ef058695415f718b0f14467b4c0bdde984f
+[4s] PASS install lan.apk - Performing Streamed Install
+Success
+
+[4s] package info: versionCode=2 minSdk=21 targetSdk=34 |     versionName=0.5 |     firstInstallTime=2026-12-11 14:44:40
+[4s] PASS package present com.sho.accounts.lan - versionCode=2 minSdk=21 targetSdk=34
+    versionName=0.5
+    firstInstallTime=2026-12-11 14:44:40
+[5s] am start: Starting: Intent { cmp=com.sho.accounts.lan/com.sho.app.MainActivity } | Status: ok | LaunchState: COLD | Activity: com.sho.accounts.lan/com.sho.app.MainActivity | TotalTime: 1011 | WaitTime: 1027 | Complete
+[15s] PASS launch without crash (first-launch) 
+[15s] PASS app is the resumed activity (first-launch) - mResumedActivity: ActivityRecord{3447d48 u0 com.sho.accounts.lan/com.sho.app.MainActivity t9}
+Failed to write while dumping service activity: Broken pipe
+[15s] PASS cold start time under 8s - TotalTime=1011ms
+[15s] devtools socket found: pid 3105
+[16s] targets: https://appassets.androidplatform.net/app/pair.html
+[16s] PASS WebView devtools socket (enables DOM-level checks) - attached to https://appassets.androidplatform.net/app/pair.html
+[18s] ui[first-screen]: 5 nodes, 1 webview, texts: 
+[18s] dom[first-screen]: ربط الموبايل بالجهاز الأساسي اكتب اللي مكتوب على شاشة الجهاز الأساسي بالظبط. مفيش جهاز شو رد على الشبكة. اتأكد إن الجهاز الأساسي مفتوح على نفس الواي فاي، أو اكتب البيانات تحت. عنوان الجهاز على الشبكة البورت (زي ما هو مكتوب، مش رقم ثابت) كود الربط (٦ أرقام) اربط الجهاز دوّر على الجهاز تلقائيامسح كود الجهاز الأساسي
+[18s] applog[first-screen]: {"pair":null,"log":[]}
+[18s] host at /home/runner/work/sho-downloads/sho-downloads/sho-installed/31.41-b12220/Sho/host.mjs
+[25s] host up
+[25s] pair/info: {"ok":true,"shop":"windows-offline","ver":"1.0.0","host":"10.1.0.72","port":8787}
+[25s] PASS lan host answers /api/pair/info - {"ok":true,"shop":"windows-offline","ver":"1.0.0","host":"10.1.0.72","port":8787}
+[25s] PASS LAN app shows the pairing screen - ربط الموبايل بالجهاز الأساسي اكتب اللي مكتوب على شاشة الجهاز الأساسي بالظبط. مفيش جهاز شو رد على الشبكة. اتأكد إن الجهاز الأساسي مفتوح على نفس الواي فاي، أو اكتب البيانات تحت. عنوان الجهاز على الشبكة 
+[25s] host.mjs pair/code lines: 19:process.on('uncaughtException', e => console.error('[sho] uncaught:', (e && e.code) || '', e && e.message)); | 20:process.on('unhandledRejection', e => console.error('[sho] unhandled:', (e && e.code) || '', (e && e.message) || String(e))); | 69:// the Wi-Fi name shown next to the code and carried in the QR (Windows only, best effort) | 82:// codes are shown in Arabic-Indic digits; accept either form from the phone | 135:// ---- LAN linking (Dec 11): the phone pairs with this machine over the shop Wi-Fi only. | 136:// State lives in <data>/link.json: the allowed-device count, the paired devices and the | 137:// one-time pairing code. No internet is involved at any step. | 142:  return { limit: LINK_DEFAULT_LIMIT, devices: [], code: null }; | 149:  st.code = { value: v, expires: Date.now() + 10 * 60 * 1000, attempts: 0 }; | 150:  return st.code; | 162:function sendJson(res, code, obj) { | 163:  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); | 177:// launched, and two servers on one D1 folder is what produced the ENOENT pair and | 182:  try { process.kill(pid, 0); return true; } catch (e) { return !!(e && e.code === 'EPERM'); } | 347:// per-install ECDSA key pair whose public half the licence server records ---- | 351:  if (d && d.code && d.pub && d.priv) return d; | 357:    code: 'SHO-' + h.slice(0, 4) + '-' + h.slice(4, 8) + '-' + h.slice(8, 12), | 404:// The hardware fingerprint is the device code the customer sends
+[25s] probe /api/pair/info -> {"ok":true,"shop":"windows-offline","ver":"1.0.0","host":"10.1.0.72","port":8787}
+[25s] probe /api/pair/code -> {"ok":false,"error":"license","state":"no_license"}
+[25s] probe /api/pair/pending -> {"ok":false,"error":"license","state":"no_license"}
+[25s] probe /api/pair/devices -> {"ok":false,"error":"license","state":"no_license"}
+[25s] probe /api/pair/state -> {"ok":false,"error":"license","state":"no_license"}
+[25s] data dir hunt: total 28 | drwxr-xr-x  3 runner runner 4096 Dec 11 14:45 . | drwxrwxrwt 18 root   root   4096 Dec 11 14:45 .. | drwxr-xr-x  3 runner runner 4096 Dec 11 14:45 d1 | -rw-r--r--  1 runner runner  203 Dec 11 14:45 fingerprint.json | -rw-r--r--  1 runner runner  143 Dec 11 14:45 instance.lock | -rw-r--r--  1 runner runner  114 Dec 11 14:45 osid.json | -rw-r--r--  1 runner runner   68 Dec 11 14:45 schema
+[25s] pair code from host log: 
+[25s] FAIL host produced a pairing code 
+[25s] FAIL no JS console errors during the run - LOG Failed to load resource: the server responded with a status of 404 (Not Found)
+
+================ SUMMARY (lan) ================
+PASS  apk sha256 present  ::  a44bf05bb3b9d2e2bb94001a6c771ef058695415f718b0f14467b4c0bdde984f
+PASS  install lan.apk  ::  Performing Streamed Install
+Success
+
+PASS  package present com.sho.accounts.lan  ::  versionCode=2 minSdk=21 targetSdk=34
+    versionName=0.5
+    firstInstallTime=2026-12-11 14:44:40
+PASS  launch without crash (first-launch)
+PASS  app is the resumed activity (first-launch)  ::  mResumedActivity: ActivityRecord{3447d48 u0 com.sho.accounts.lan/com.sho.app.MainActivity t9}
+Failed to write while dumping service activity: Broken pipe
+PASS  cold start time under 8s  ::  TotalTime=1011ms
+PASS  WebView devtools socket (enables DOM-level checks)  ::  attached to https://appassets.androidplatform.net/app/pair.html
+PASS  lan host answers /api/pair/info  ::  {"ok":true,"shop":"windows-offline","ver":"1.0.0","host":"10.1.0.72","port":8787}
+PASS  LAN app shows the pairing screen  ::  ربط الموبايل بالجهاز الأساسي اكتب اللي مكتوب على شاشة الجهاز الأساسي بالظبط. مفيش جهاز شو رد على الشبكة. اتأكد إن الجهاز الأساسي مفتوح على نفس الواي فاي، أو اكتب البيانات تحت. عنوان الجهاز على الشبكة 
+FAIL  host produced a pairing code
+FAIL  no JS console errors during the run  ::  LOG Failed to load resource: the server responded with a status of 404 (Not Found)
+
+9/11 passed, 2 failed

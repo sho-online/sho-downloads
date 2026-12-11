@@ -1,0 +1,77 @@
+[
+ {
+  "name": "apk sha256 present",
+  "ok": true,
+  "detail": "5e11723b126769a91e2d2be7e5284f54a92162682d4cffda0558d9f7d6863d60"
+ },
+ {
+  "name": "install offline.apk",
+  "ok": true,
+  "detail": "Performing Streamed Install\nSuccess\n"
+ },
+ {
+  "name": "package present com.sho.accounts",
+  "ok": true,
+  "detail": "versionCode=11 minSdk=21 targetSdk=34\n    versionName=2.0\n    firstInstallTime=2026-12-11 14:44:13"
+ },
+ {
+  "name": "launch without crash (first-launch)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "app is the resumed activity (first-launch)",
+  "ok": true,
+  "detail": "mResumedActivity: ActivityRecord{40879a7 u0 com.sho.accounts/com.sho.app.MainActivity t9}\nFailed to write while dumping service activity: Broken pipe"
+ },
+ {
+  "name": "cold start time under 8s",
+  "ok": true,
+  "detail": "TotalTime=1445ms"
+ },
+ {
+  "name": "WebView devtools socket (enables DOM-level checks)",
+  "ok": true,
+  "detail": "attached to https://appassets.androidplatform.net/app/index.html"
+ },
+ {
+  "name": "first boot reaches a usable screen",
+  "ok": false,
+  "detail": "حصلت مشكلة وإحنا بنفتح التطبيق. جرّب تاني. جرّب تاني بنجهّز الشاشة… مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا… دعاء الرزق اللَّهُمَّ إِنْ كَانَ رِزْقِي فِي السَّمَاءِ فَأَنْزِلْهُ، وَإِنْ كَانَ فِي الْأَرْضِ فَأَخْرِجْهُ، وَإِنْ كَانَ بَعِيدًا فَقَرِّبْهُ، وَإِنْ كَانَ قَرِيبًا فَيَسِّرْهُ، وَإِنْ كَ"
+ },
+ {
+  "name": "boot error clears by itself within 40s",
+  "ok": false,
+  "detail": "حصلت مشكلة وإحنا بنفتح التطبيق. جرّب تاني. جرّب تاني بنجهّز الشاشة… مش قادر أوصل للسيرفر. بنحاول تاني لوحدنا… دعاء الرزق اللَّهُمَّ إِنْ كَانَ رِزْقِي فِي السَّمَاءِ فَأَنْزِلْهُ، وَإِنْ كَانَ فِي الْأَرْضِ فَأَخْرِجْهُ، وَإِنْ كَانَ بَعِيد"
+ },
+ {
+  "name": "launch without crash (second-launch)",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "app is the resumed activity (second-launch)",
+  "ok": true,
+  "detail": "mResumedActivity: ActivityRecord{f452142 u0 com.sho.accounts/com.sho.app.MainActivity t10}\nFailed to write while dumping service activity: Broken pipe"
+ },
+ {
+  "name": "second launch reaches a usable screen",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "activation skipped (no serial supplied)",
+  "ok": true,
+  "detail": "serial empty"
+ },
+ {
+  "name": "airplane mode: app stays up",
+  "ok": false,
+  "detail": ""
+ },
+ {
+  "name": "driver completed",
+  "ok": false,
+  "detail": "cdp timeout Runtime.evaluate"
+ }
+]
