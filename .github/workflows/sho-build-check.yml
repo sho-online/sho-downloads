@@ -68,30 +68,40 @@ jobs:
         shell: pwsh
         run: |
           $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
-          $exe = Get-ChildItem $root -Recurse -Filter 'Sho Offline.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { Write-Error "app executable not found under $root"; exit 1 }
-          "launching $($exe.FullName)"
-          Start-Process -FilePath $exe.FullName
-          Start-Sleep -Seconds 20
-          try {
-            $act = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/__gate/api/activate' -Method POST -UseBasicParsing -TimeoutSec 20 -ContentType 'application/json' -Body '{"phone":"01000000000","code":"GOOD-1"}'
-            "activation: $($act.Content)"
-          } catch { "activation attempt failed: $($_.Exception.Message)" }
+          $dir = Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $dir) { Write-Error "no build dir under $root"; exit 1 }
+          "build dir: $($dir.FullName)"
+          $hostjs = Join-Path $dir.FullName 'Sho\host.mjs'
+          $node = Join-Path $dir.FullName 'Sho\node.exe'
+          if (-not (Test-Path $hostjs)) { Get-ChildItem $dir.FullName -Recurse -Filter host.mjs | Select-Object -First 3 | ForEach-Object { $_.FullName } }
+          if (-not (Test-Path $hostjs)) { Write-Error "host.mjs not found under $($dir.FullName)"; exit 1 }
+          if (-not (Test-Path $node)) { $node = 'node' }
+          $dataDir = Join-Path $env:LOCALAPPDATA 'Sho-Offline\data'
+          New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+          "starting: $node $hostjs (data $dataDir)"
+          $env:SHO_DATA_DIR = $dataDir
+          $p = Start-Process -FilePath $node -ArgumentList "`"$hostjs`"" -WorkingDirectory (Split-Path $hostjs) -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\host.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\host.err.txt"
+          "pid: $($p.Id)"
           $result = $null
           for ($i = 0; $i -lt 40; $i++) {
             Start-Sleep -Seconds 3
+            if ($p.HasExited) { "host exited early with code $($p.ExitCode)"; break }
             try {
               $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/api/pair/info' -UseBasicParsing -TimeoutSec 5
               if ($r.StatusCode -eq 200) { $result = $r.Content; break }
             } catch { }
           }
+          "--- diagnostics ---"
+          Get-Process | Where-Object { $_.ProcessName -match 'Sho|node' } | Select-Object ProcessName, Id | Format-Table | Out-String | Write-Host
+          (netstat -ano | Select-String '8787') | Out-String | Write-Host
+          if (Test-Path "$env:RUNNER_TEMP\host.out.txt") { "--- host stdout ---"; Get-Content "$env:RUNNER_TEMP\host.out.txt" -Tail 40 | Out-String | Write-Host }
+          if (Test-Path "$env:RUNNER_TEMP\host.err.txt") { "--- host stderr ---"; Get-Content "$env:RUNNER_TEMP\host.err.txt" -Tail 40 | Out-String | Write-Host }
           if ($result) {
             "pair/info answered: $result"
             Set-Content -Path "$env:RUNNER_TEMP\pair-info.txt" -Value $result
           } else {
             Set-Content -Path "$env:RUNNER_TEMP\pair-info.txt" -Value 'NO ANSWER from http://127.0.0.1:8787/api/pair/info'
           }
-          Get-Process | Where-Object { $_.ProcessName -match 'Sho|node' } | Select-Object ProcessName, Id | Format-Table | Out-String | Write-Host
 
       - name: Screenshot proof
         if: always()
