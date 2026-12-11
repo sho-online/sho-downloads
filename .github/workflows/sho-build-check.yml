@@ -627,11 +627,7 @@ jobs:
             adb pull /sdcard/ui3.xml ui-online.xml >/dev/null 2>&1 || true
             adb logcat -d > logcat-online.txt 2>/dev/null || true
             grep -iE "chromium|SyntaxError|init failed|boot failed" logcat-online.txt | tail -20 || true
-            PID3=$(adb shell pidof com.sho.accounts.online 2>/dev/null | tr -d '\r' || true)
-            echo "online pid: [$PID3]"
-            adb forward --remove tcp:9222 >/dev/null 2>&1 || true
-            adb forward tcp:9222 localabstract:webview_devtools_remote_$PID3 >/dev/null 2>&1 || true
-            node /tmp/cdp/read.mjs > online-text.txt 2>&1 || true
+            for i in $(seq 1 10); do adb forward --remove tcp:9222 >/dev/null 2>&1 || true; SOCK3=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r'); echo "online devtools socket: [$SOCK3]"; adb forward tcp:9222 localabstract:$SOCK3 >/dev/null 2>&1 || true; node /tmp/cdp/read.mjs > online-text.txt 2>&1 || true; echo "--- online screen at $((i*15))s ---"; head -25 online-text.txt; if grep -q "بياناتك محفوظة على سيرفر شو" online-text.txt; then break; fi; sleep 15; done
             echo "--- online page text ---"; head -30 online-text.txt
             adb exec-out screencap -p > shot-online.png || true
             if adb shell dumpsys package com.sho.accounts.online | grep -q 'DEBUGGABLE'; then echo "the online app is marked debuggable"; exit 1; else echo "the online app is not marked debuggable"; fi
@@ -647,12 +643,7 @@ jobs:
             sleep 60
             adb shell uiautomator dump /sdcard/ui4.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui4.xml ui-lan.xml >/dev/null 2>&1 || true
-            PID4=$(adb shell pidof com.sho.accounts.lan 2>/dev/null | tr -d '\r' || true)
-            echo "lan pid: [$PID4]"
-            adb forward --remove tcp:9222 >/dev/null 2>&1 || true
-            adb forward tcp:9222 localabstract:webview_devtools_remote_$PID4 >/dev/null 2>&1 || true
-            node /tmp/cdp/read.mjs > lan-text.txt 2>&1 || true
-            echo "--- lan page text ---"; head -30 lan-text.txt
+            for i in $(seq 1 10); do adb forward --remove tcp:9222 >/dev/null 2>&1 || true; SOCK4=$(adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r'); echo "lan devtools socket: [$SOCK4]"; adb forward tcp:9222 localabstract:$SOCK4 >/dev/null 2>&1 || true; node /tmp/cdp/read.mjs > lan-text.txt 2>&1 || true; echo "--- lan screen at $((i*15))s ---"; head -30 lan-text.txt; if grep -q "اربط بجهاز المحل" lan-text.txt; then break; fi; sleep 15; done
             adb exec-out screencap -p > shot-lan.png || true
             if adb shell dumpsys package com.sho.accounts.lan | grep -q 'DEBUGGABLE'; then echo "the lan app is marked debuggable"; exit 1; else echo "the lan app is not marked debuggable"; fi
             if grep -q "اربط بجهاز المحل" lan-text.txt; then echo "lan shows its pairing screen"; else echo "the lan pairing screen is missing"; exit 1; fi
