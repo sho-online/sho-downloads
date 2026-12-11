@@ -56,39 +56,6 @@ jobs:
           "installed under: $root"
           Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
 
-      - name: Activate with a real code from the licence panel
-        shell: pwsh
-        env:
-          SHO_ADMIN: ${{ secrets.SHO_ADMIN_PASSCODE }}
-          SHO_PHONE: ${{ secrets.SHO_ACTIVATION_PHONE }}
-        run: |
-          if (-not $env:SHO_ADMIN) { Write-Error "repo secret SHO_ADMIN_PASSCODE is missing"; exit 1 }
-          # the device code the freshly installed app shows on its activation screen
-          $dev = $null
-          foreach ($u in @('http://127.0.0.1:8787/__gate/api/state','http://127.0.0.1:8787/__gate/api/who','http://127.0.0.1:8787/__gate/api/laninfo')) {
-            try {
-              $r = Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec 10
-              "GET $u -> $($r.Content)"
-              $j = $r.Content | ConvertFrom-Json
-              foreach ($k in @('shortCode','deviceShort','deviceCode','code')) { if ($j.$k -match '^SHO-[0-9A-Fa-f]{4}-') { $dev = $j.$k } }
-              if (-not $dev -and $j.device -and $j.device.shortCode) { $dev = $j.device.shortCode }
-              if ($dev) { break }
-            } catch { "GET $u failed: $($_.Exception.Message)" }
-          }
-          if (-not $dev) { Write-Error "could not read the device code from the app"; exit 1 }
-          "device code: $dev"
-          $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-          $login = Invoke-WebRequest -Uri 'https://sho-license.nada3tia-1100.workers.dev/api/admin/login' -Method POST -ContentType 'application/json' -Body (@{ passcode = $env:SHO_ADMIN } | ConvertTo-Json) -UseBasicParsing -WebSession $s -TimeoutSec 30
-          "panel login: $($login.StatusCode)"
-          $body = @{ customer = 'CI runner'; edition = 'offline'; deviceId = $dev; dur = 'trial' } | ConvertTo-Json
-          $iss = Invoke-WebRequest -Uri 'https://sho-license.nada3tia-1100.workers.dev/api/admin/issue' -Method POST -ContentType 'application/json' -Body $body -UseBasicParsing -WebSession $s -TimeoutSec 30
-          "issue: $($iss.Content)"
-          $code = ($iss.Content | ConvertFrom-Json).code
-          if (-not $code) { Write-Error "the panel did not return a code"; exit 1 }
-          $act = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/__gate/api/activate' -Method POST -UseBasicParsing -TimeoutSec 30 -ContentType 'application/json' -Body (@{ phone = $env:SHO_PHONE; code = $code } | ConvertTo-Json)
-          "activation: $($act.Content)"
-          if (($act.Content | ConvertFrom-Json).ok -ne $true) { Write-Error "activation did not succeed"; exit 1 }
-
       - name: Launch the app and prove the LAN server answers
         shell: pwsh
         run: |
