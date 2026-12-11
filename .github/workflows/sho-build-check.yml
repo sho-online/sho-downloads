@@ -108,8 +108,16 @@ jobs:
   android:
     name: Android install + launch check
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
     steps:
+      - name: Check the hardware accelerator
+        run: |
+          ls -l /dev/kvm || echo "no /dev/kvm on this runner: the emulator will fall back to software CPU emulation"
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          nproc
+
       - name: Download APK from the release
         run: |
           curl -sSL -o lan.apk "https://github.com/sho-online/sho-downloads/releases/download/${{ inputs.release_tag }}/${{ inputs.apk_asset }}"
@@ -123,6 +131,8 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: |
             adb install -r lan.apk
             adb shell am start -n com.sho.accounts.lan/com.sho.app.MainActivity
