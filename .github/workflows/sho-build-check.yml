@@ -30,14 +30,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download installer from the release
+      - name: Download installer parts and reassemble
         shell: pwsh
         run: |
-          $u = "${{ inputs.offline_url }}"
-          Write-Host "downloading $u"
-          Invoke-WebRequest -Uri $u -OutFile "$env:RUNNER_TEMP\setup.exe" -UseBasicParsing
-          $f = Get-Item "$env:RUNNER_TEMP\setup.exe"
+          $base = "${{ inputs.offline_url }}"
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          $fs = [System.IO.File]::Create($out)
+          for ($i = 0; $i -lt 12; $i++) {
+            $n = '{0:d2}' -f $i
+            $u = "$base$n"
+            Write-Host "part $n from $u"
+            Invoke-WebRequest -Uri $u -OutFile "$env:RUNNER_TEMP\p$n" -UseBasicParsing
+            $b = [System.IO.File]::ReadAllBytes("$env:RUNNER_TEMP\p$n")
+            $fs.Write($b, 0, $b.Length)
+            Remove-Item "$env:RUNNER_TEMP\p$n"
+          }
+          $fs.Close()
+          $f = Get-Item $out
           "installer bytes: $($f.Length)"
+          "md5: " + (Get-FileHash $out -Algorithm MD5).Hash
           if ($f.Length -lt 100MB) { Write-Error "installer looks truncated"; exit 1 }
 
       - name: Silent install
@@ -115,13 +126,28 @@ jobs:
             ${{ runner.temp }}/windows-app.png
             ${{ runner.temp }}/pair-info.txt
 
+      - name: Stage the installed app for the Android job
+        if: always()
+        shell: pwsh
+        run: |
+          $src = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $dst = Join-Path $env:RUNNER_TEMP 'installed-sho'
+          if (Test-Path $src) {
+            New-Item -ItemType Directory -Force -Path $dst | Out-Null
+            Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force
+            "staged: $((Get-ChildItem $dst -Recurse -File | Measure-Object).Count) files"
+          } else {
+            "installed app not found at $src (the install step failed earlier)"
+          }
+
       - name: Keep the installed app for the Android job
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: installed-sho
-          path: ${{ env.LOCALAPPDATA }}/Programs/Sho-Offline
+          path: ${{ runner.temp }}/installed-sho
           retention-days: 1
+          if-no-files-found: warn
 
   android:
     name: Android install + launch check
