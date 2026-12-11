@@ -1,3 +1,4 @@
+# Sho CI: windows install+LAN, android emulator, rebuilt APKs on an old WebView
 name: Sho build check
 
 on:
