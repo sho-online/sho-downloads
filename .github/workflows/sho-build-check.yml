@@ -414,7 +414,14 @@ jobs:
             adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui.xml ui-offline.xml >/dev/null 2>&1 || true
             adb exec-out screencap -p > shot-offline.png || true
-            if adb shell cat /proc/net/unix | grep -q webview_devtools_remote; then echo "DEVTOOLS SOCKET PRESENT"; exit 1; else echo "no devtools socket"; fi
+            echo "--- control: the emulator is a userdebug build, so every app exposes a devtools socket ---"
+            adb shell getprop ro.debuggable
+            adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1 || true
+            sleep 6
+            echo -n "settings app devtools sockets: "; adb shell cat /proc/net/unix | grep -c webview_devtools_remote || true
+            adb shell am force-stop com.android.settings || true
+            echo -n "our app is debuggable? "; adb shell dumpsys package com.sho.accounts | grep -c 'DEBUGGABLE' || true
+            if adb shell dumpsys package com.sho.accounts | grep -q 'DEBUGGABLE'; then echo "the offline app is marked debuggable"; exit 1; else echo "the offline app is not marked debuggable"; fi
             if grep -q "حصلت مشكلة" ui-offline.xml; then echo "offline is on its error screen"; head -40 ui-offline.xml; exit 1; fi
             if grep -q "كود الجهاز" ui-offline.xml; then echo "offline reached its activation screen"; else echo "offline did not reach the activation screen"; head -40 ui-offline.xml; exit 1; fi
 
@@ -446,7 +453,7 @@ jobs:
             adb shell uiautomator dump /sdcard/ui3.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui3.xml ui-online.xml >/dev/null 2>&1 || true
             adb exec-out screencap -p > shot-online.png || true
-            if adb shell cat /proc/net/unix | grep -q webview_devtools_remote; then echo "DEVTOOLS SOCKET PRESENT"; exit 1; else echo "no devtools socket"; fi
+            if adb shell dumpsys package com.sho.accounts.online | grep -q 'DEBUGGABLE'; then echo "the online app is marked debuggable"; exit 1; else echo "the online app is not marked debuggable"; fi
             if grep -q "حصلت مشكلة" ui-online.xml; then echo "online is on its error screen"; head -40 ui-online.xml; exit 1; fi
             if grep -q "بياناتك محفوظة على سيرفر شو" ui-online.xml; then echo "online shows the corrected line"; else echo "the corrected online line is not on screen"; head -40 ui-online.xml; exit 1; fi
             adb shell am force-stop com.sho.accounts.online
@@ -460,7 +467,7 @@ jobs:
             adb shell uiautomator dump /sdcard/ui4.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui4.xml ui-lan.xml >/dev/null 2>&1 || true
             adb exec-out screencap -p > shot-lan.png || true
-            if adb shell cat /proc/net/unix | grep -q webview_devtools_remote; then echo "DEVTOOLS SOCKET PRESENT"; exit 1; else echo "no devtools socket"; fi
+            if adb shell dumpsys package com.sho.accounts.lan | grep -q 'DEBUGGABLE'; then echo "the lan app is marked debuggable"; exit 1; else echo "the lan app is not marked debuggable"; fi
             if grep -q "اربط بجهاز المحل" ui-lan.xml; then echo "lan shows its pairing screen"; else echo "the lan pairing screen is missing"; head -40 ui-lan.xml; exit 1; fi
             echo "all three rebuilt APKs passed"
 
