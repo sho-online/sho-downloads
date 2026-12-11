@@ -393,6 +393,29 @@ jobs:
           curl -sSL -o lan.apk     "$base/Sho-Android-lan-0.6.apk"
           ls -l *.apk
 
+      - name: Prepare the WebView reader
+        run: |
+          mkdir -p /tmp/cdp && cd /tmp/cdp && npm init -y >/dev/null 2>&1 && npm i ws@8 --no-audit --no-fund >/dev/null 2>&1
+          cat > /tmp/cdp/read.mjs <<'JS'
+          import WebSocket from 'ws';
+          const port = process.env.CDP_PORT || '9222';
+          const res = await fetch(`http://127.0.0.1:${port}/json`);
+          const pages = await res.json();
+          const page = pages.find(p => p.type === 'page') || pages[0];
+          if (!page) { console.log('NO_PAGE'); process.exit(2); }
+          const ws = new WebSocket(page.webSocketDebuggerUrl);
+          await new Promise(r => ws.on('open', r));
+          const id = 1;
+          ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: 'document.body.innerText', returnByValue: true } }));
+          const text = await new Promise((resolve) => {
+            const t = setTimeout(() => resolve(''), 15000);
+            ws.on('message', (m) => { const d = JSON.parse(m.toString()); if (d.id === id) { clearTimeout(t); resolve((d.result && d.result.result && d.result.result.value) || ''); } });
+          });
+          console.log(text);
+          try { ws.close(); } catch (e) {}
+          JS
+          echo "reader ready"
+
       - name: Install each APK on Android 11 and prove it gets past the boot
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -414,7 +437,12 @@ jobs:
             adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui.xml ui-offline.xml >/dev/null 2>&1 || true
             adb logcat -d > logcat-offline.txt 2>/dev/null || true
-            grep -iE "chromium|sql|SyntaxError|init failed|boot failed" logcat-offline.txt | tail -30 || true
+            grep -iE "chromium|SyntaxError|init failed|boot failed" logcat-offline.txt | tail -20 || true
+            PID=$(adb shell pidof com.sho.accounts | tr -d '\r')
+            echo "offline pid: $PID"
+            adb forward tcp:9222 localabstract:webview_devtools_remote_$PID >/dev/null 2>&1 || true
+            node /tmp/cdp/read.mjs > offline-text.txt 2>&1 || true
+            echo "--- offline page text ---"; head -30 offline-text.txt
             adb exec-out screencap -p > shot-offline.png || true
             echo "--- control: the emulator is a userdebug build, so every app exposes a devtools socket ---"
             adb shell getprop ro.debuggable
@@ -424,8 +452,8 @@ jobs:
             adb shell am force-stop com.android.settings || true
             echo -n "our app is debuggable? "; adb shell dumpsys package com.sho.accounts | grep -c 'DEBUGGABLE' || true
             if adb shell dumpsys package com.sho.accounts | grep -q 'DEBUGGABLE'; then echo "the offline app is marked debuggable"; exit 1; else echo "the offline app is not marked debuggable"; fi
-            if grep -q "حصلت مشكلة" ui-offline.xml; then echo "offline is on its error screen"; head -40 ui-offline.xml; exit 1; fi
-            if grep -q "كود الجهاز" ui-offline.xml; then echo "offline reached its activation screen"; else echo "offline did not reach the activation screen"; head -40 ui-offline.xml; exit 1; fi
+            if grep -q "حصلت مشكلة" offline-text.txt; then echo "offline is on its error screen"; exit 1; fi
+            if grep -q "كود الجهاز" offline-text.txt; then echo "offline reached its activation screen"; else echo "offline did not reach the activation screen"; exit 1; fi
 
             echo "===== interrupted save: truncate the database, then reopen ====="
             adb root >/dev/null 2>&1 || true
@@ -440,8 +468,13 @@ jobs:
             adb shell uiautomator dump /sdcard/ui2.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui2.xml ui-offline-after-empty.xml >/dev/null 2>&1 || true
             adb exec-out screencap -p > shot-offline-after-empty.png || true
-            if grep -q "حصلت مشكلة" ui-offline-after-empty.xml; then echo "the app died after an empty database"; head -40 ui-offline-after-empty.xml; exit 1; fi
-            if grep -q "كود الجهاز" ui-offline-after-empty.xml; then echo "the app opened normally after the database was emptied"; else echo "the app did not reach its screen after the database was emptied"; head -40 ui-offline-after-empty.xml; exit 1; fi
+            PID2=$(adb shell pidof com.sho.accounts | tr -d '\r')
+            adb forward --remove tcp:9222 >/dev/null 2>&1 || true
+            adb forward tcp:9222 localabstract:webview_devtools_remote_$PID2 >/dev/null 2>&1 || true
+            node /tmp/cdp/read.mjs > offline-text-after-empty.txt 2>&1 || true
+            echo "--- offline page text after emptying the database ---"; head -30 offline-text-after-empty.txt
+            if grep -q "حصلت مشكلة" offline-text-after-empty.txt; then echo "the app died after an empty database"; exit 1; fi
+            if grep -q "كود الجهاز" offline-text-after-empty.txt; then echo "the app opened normally after the database was emptied"; else echo "the app did not reach its screen after the database was emptied"; exit 1; fi
             adb shell 'ls -l /data/data/com.sho.accounts/files/ || true'
             adb shell 'head -c 16 /data/data/com.sho.accounts/files/sho.db | od -c | head -2' || true
             adb shell am force-stop com.sho.accounts
@@ -455,11 +488,16 @@ jobs:
             adb shell uiautomator dump /sdcard/ui3.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui3.xml ui-online.xml >/dev/null 2>&1 || true
             adb logcat -d > logcat-online.txt 2>/dev/null || true
-            grep -iE "chromium|sql|SyntaxError|init failed|boot failed" logcat-online.txt | tail -20 || true
+            grep -iE "chromium|SyntaxError|init failed|boot failed" logcat-online.txt | tail -20 || true
+            PID3=$(adb shell pidof com.sho.accounts.online | tr -d '\r')
+            adb forward --remove tcp:9222 >/dev/null 2>&1 || true
+            adb forward tcp:9222 localabstract:webview_devtools_remote_$PID3 >/dev/null 2>&1 || true
+            node /tmp/cdp/read.mjs > online-text.txt 2>&1 || true
+            echo "--- online page text ---"; head -30 online-text.txt
             adb exec-out screencap -p > shot-online.png || true
             if adb shell dumpsys package com.sho.accounts.online | grep -q 'DEBUGGABLE'; then echo "the online app is marked debuggable"; exit 1; else echo "the online app is not marked debuggable"; fi
-            if grep -q "حصلت مشكلة" ui-online.xml; then echo "online is on its error screen"; head -40 ui-online.xml; exit 1; fi
-            if grep -q "بياناتك محفوظة على سيرفر شو" ui-online.xml; then echo "online shows the corrected line"; else echo "the corrected online line is not on screen"; head -40 ui-online.xml; exit 1; fi
+            if grep -q "حصلت مشكلة" online-text.txt; then echo "online is on its error screen"; exit 1; fi
+            if grep -q "بياناتك محفوظة على سيرفر شو" online-text.txt; then echo "online shows the corrected line"; else echo "the corrected online line is not on screen"; exit 1; fi
             adb shell am force-stop com.sho.accounts.online
             sleep 3
 
@@ -470,9 +508,14 @@ jobs:
             sleep 60
             adb shell uiautomator dump /sdcard/ui4.xml >/dev/null 2>&1 || true
             adb pull /sdcard/ui4.xml ui-lan.xml >/dev/null 2>&1 || true
+            PID4=$(adb shell pidof com.sho.accounts.lan | tr -d '\r')
+            adb forward --remove tcp:9222 >/dev/null 2>&1 || true
+            adb forward tcp:9222 localabstract:webview_devtools_remote_$PID4 >/dev/null 2>&1 || true
+            node /tmp/cdp/read.mjs > lan-text.txt 2>&1 || true
+            echo "--- lan page text ---"; head -30 lan-text.txt
             adb exec-out screencap -p > shot-lan.png || true
             if adb shell dumpsys package com.sho.accounts.lan | grep -q 'DEBUGGABLE'; then echo "the lan app is marked debuggable"; exit 1; else echo "the lan app is not marked debuggable"; fi
-            if grep -q "اربط بجهاز المحل" ui-lan.xml; then echo "lan shows its pairing screen"; else echo "the lan pairing screen is missing"; head -40 ui-lan.xml; exit 1; fi
+            if grep -q "اربط بجهاز المحل" lan-text.txt; then echo "lan shows its pairing screen"; else echo "the lan pairing screen is missing"; exit 1; fi
             echo "all three rebuilt APKs passed"
 
       - name: Keep the proof
@@ -483,4 +526,5 @@ jobs:
           path: |
             ui-*.xml
             shot-*.png
+            *-text*.txt
           if-no-files-found: warn
