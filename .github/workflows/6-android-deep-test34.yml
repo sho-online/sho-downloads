@@ -1,0 +1,217 @@
+name: Sho Android deep test 34
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag holding the APKs'
+        default: 'v31.41-2.4'
+      win_url:
+        description: 'Windows offline installer URL (source of the LAN host)'
+        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final36.exe'
+      offline_serial:
+        description: 'Offline edition activation code (empty = test the gate only)'
+        default: ''
+      online_serial:
+        description: 'Online edition activation code (empty = test the gate only)'
+        default: ''
+      phone:
+        description: 'Phone registered on the licence'
+        default: '01000000000'
+      apps:
+        description: 'Comma list of apps to test: offline,lan,online'
+        default: 'offline,lan,online'
+      long_session_minutes:
+        description: 'Minutes of continuous use in the long-session step'
+        default: '4'
+      driver:
+        description: 'Driver file name under .github/workflows/ci/'
+        default: '1-drive.mjs'
+
+permissions:
+  contents: read
+
+env:
+  ANDROID_I_WANT_MY_TCG: 'yes'
+  RELEASE_TAG: ${{ inputs.release_tag }}
+  SHO_PHONE: ${{ inputs.phone }}
+  SHO_OFFLINE_SERIAL: ${{ inputs.offline_serial }}
+  SHO_ONLINE_SERIAL: ${{ inputs.online_serial }}
+  LONG_MIN: ${{ inputs.long_session_minutes }}
+
+jobs:
+  windows:
+    name: Windows host (installed app for the LAN job)
+    if: contains(inputs.apps, 'lan')
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Download the installer under test
+        shell: pwsh
+        run: |
+          $u = "${{ inputs.win_url }}"
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
+          "installer bytes: $((Get-Item $out).Length)"
+          if ((Get-Item $out).Length -lt 100MB) { Write-Error "installer looks truncated"; exit 1 }
+      - name: Silent install
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\setup.exe" -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(600000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          if (-not (Test-Path $root)) { Write-Error "install dir missing: $root"; exit 1 }
+          Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
+      - name: Stage the installed app
+        if: always()
+        shell: pwsh
+        run: |
+          $src = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $dst = Join-Path $env:RUNNER_TEMP 'installed-sho'
+          if (Test-Path $src) {
+            New-Item -ItemType Directory -Force -Path $dst | Out-Null
+            Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force
+            "staged: $((Get-ChildItem $dst -Recurse -File | Measure-Object).Count) files"
+          } else { "installed app not found at $src" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-sho
+          path: ${{ runner.temp }}/installed-sho
+          retention-days: 1
+          if-no-files-found: warn
+
+  android-offline:
+    name: Android offline edition
+    if: contains(inputs.apps, 'offline')
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      SHO_APK: offline.apk
+      SHO_PKG: com.sho.accounts
+      SHOTS: ${{ github.workspace }}/shots
+      LONG_MIN: ${{ inputs.long_session_minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the APK under test
+        run: |
+          set -e
+          curl -sSL -o offline.apk "https://github.com/sho-online/sho-downloads/releases/download/${RELEASE_TAG}/Sho-Android-offline-2.7.apk"
+          ls -l offline.apk
+          sha256sum offline.apk
+          test "$(stat -c%s offline.apk)" -eq 6102629
+      - name: Check the hardware accelerator
+        run: |
+          ls -l /dev/kvm || echo "no /dev/kvm: software emulation"
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          nproc
+      - name: 'Emulator install, activate, walk every screen, stress'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -wipe-data
+          script: |
+            mkdir -p "$SHOTS"
+            node "$GITHUB_WORKSPACE/.github/workflows/ci/${{ inputs.driver }}" offline 2>&1 | tee "$SHOTS/driver-offline.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-offline-proof
+          path: ${{ github.workspace }}/shots
+          retention-days: 5
+
+  android-lan:
+    name: Android LAN edition (paired to the shop host)
+    if: contains(inputs.apps, 'lan')
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SHO_APK: lan.apk
+      SHO_PKG: com.sho.accounts.lan
+      SHOTS: ${{ github.workspace }}/shots
+      LONG_MIN: ${{ inputs.long_session_minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the APK under test
+        run: |
+          set -e
+          curl -sSL -o lan.apk "https://github.com/sho-online/sho-downloads/releases/download/${RELEASE_TAG}/Sho-Android-lan-0.5.apk"
+          ls -l lan.apk
+          sha256sum lan.apk
+          test "$(stat -c%s lan.apk)" -eq 5639646
+      - name: Fetch the app installed by the Windows job
+        uses: actions/download-artifact@v4
+        with:
+          name: installed-sho
+          path: sho-installed
+      - name: Check the hardware accelerator
+        run: |
+          ls -l /dev/kvm || echo "no /dev/kvm: software emulation"
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          nproc
+      - name: 'Emulator pair with the real host, walk every screen, drop the host'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -wipe-data
+          script: |
+            mkdir -p "$SHOTS"
+            node "$GITHUB_WORKSPACE/.github/workflows/ci/${{ inputs.driver }}" lan 2>&1 | tee "$SHOTS/driver-lan.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-lan-proof
+          path: ${{ github.workspace }}/shots
+          retention-days: 5
+
+  android-online:
+    name: Android online edition
+    if: contains(inputs.apps, 'online')
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      SHO_APK: online.apk
+      SHO_PKG: com.sho.accounts.online
+      SHOTS: ${{ github.workspace }}/shots
+      LONG_MIN: ${{ inputs.long_session_minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the APK under test
+        run: |
+          set -e
+          curl -sSL -o online.apk "https://github.com/sho-online/sho-downloads/releases/download/${RELEASE_TAG}/Sho-Android-online-2.7.apk"
+          ls -l online.apk
+          sha256sum online.apk
+          test "$(stat -c%s online.apk)" -eq 517706
+      - name: Check the hardware accelerator
+        run: |
+          ls -l /dev/kvm || echo "no /dev/kvm: software emulation"
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          nproc
+      - name: 'Emulator install, activate, walk every screen, cut the network'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -wipe-data
+          script: |
+            mkdir -p "$SHOTS"
+            node "$GITHUB_WORKSPACE/.github/workflows/ci/${{ inputs.driver }}" online 2>&1 | tee "$SHOTS/driver-online.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-online-proof
+          path: ${{ github.workspace }}/shots
+          retention-days: 5
