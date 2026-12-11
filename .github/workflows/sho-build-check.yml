@@ -158,6 +158,7 @@ jobs:
 
   android:
     name: Android install + launch check
+    needs: windows
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
