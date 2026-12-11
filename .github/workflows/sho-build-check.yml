@@ -369,3 +369,73 @@ jobs:
           else
             echo "publish failed"
           fi
+
+  android-rebuilt:
+    name: Rebuilt APKs on an old WebView
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
+    steps:
+      - name: Check the hardware accelerator
+        run: |
+          ls -l /dev/kvm || echo "no /dev/kvm: the emulator will run on software CPU emulation"
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          nproc
+
+      - name: Fetch the three rebuilt APKs
+        run: |
+          set -e
+          base=https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main
+          curl -sSL -o offline.apk "$base/Sho-Android-offline-2.8.apk"
+          curl -sSL -o online.apk  "$base/Sho-Android-online-2.1.apk"
+          curl -sSL -o lan.apk     "$base/Sho-Android-lan-0.6.apk"
+          ls -l *.apk
+
+      - name: Install each APK on Android 11 and prove it gets past the boot
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -e
+            adb shell getprop ro.build.version.release
+            adb shell "dumpsys webviewupdate | grep -i 'Current WebView package' || true"
+            run_one () {
+              apk=$1; pkg=$2; want=$3
+              echo "===== $pkg ====="
+              adb uninstall "$pkg" >/dev/null 2>&1 || true
+              adb install -r "$apk"
+              adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || adb shell am start -n "$pkg/com.sho.app.MainActivity"
+              sleep 25
+              adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+              adb pull /sdcard/ui.xml "ui-$pkg.xml" >/dev/null 2>&1 || true
+              adb exec-out screencap -p > "shot-$pkg.png" || true
+              adb shell dumpsys activity activities | grep -i 'mResumedActivity' | head -2 || true
+              echo "--- devtools socket ---"
+              if adb shell cat /proc/net/unix | grep -q webview_devtools_remote; then
+                echo "DEVTOOLS SOCKET PRESENT"; exit 1
+              else
+                echo "no webview devtools socket"
+              fi
+              if grep -q 'حصلت مشكلة' "ui-$pkg.xml" 2>/dev/null; then echo "the app is on its error screen"; exit 1; fi
+              if grep -q "$want" "ui-$pkg.xml" 2>/dev/null; then echo "found expected text: $want"; else echo "expected text missing: $want"; cat "ui-$pkg.xml" | head -40; exit 1; fi
+              adb shell am force-stop "$pkg" || true
+              sleep 3
+            }
+            run_one offline.apk com.sho.accounts 'كود الجهاز'
+            run_one online.apk  com.sho.accounts.online 'بياناتك محفوظة على سيرفر شو'
+            run_one lan.apk     com.sho.accounts.lan 'اربط بجهاز المحل'
+
+      - name: Keep the proof
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rebuilt-apk-proof
+          path: |
+            ui-*.xml
+            shot-*.png
+          if-no-files-found: warn
