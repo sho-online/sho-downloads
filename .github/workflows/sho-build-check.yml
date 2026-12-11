@@ -25,8 +25,8 @@ on:
         description: 'Android APK asset name'
         default: 'Sho-Android-lan-0.5.apk'
       android_api_level:
-        description: 'Android API level for the rebuilt-APK emulator'
-        default: '30'
+        description: 'Android API level for the rebuilt-APK emulator (30 is the old-WebView case, 33 the current one)'
+        default: '33'
       offline_apk_url:
         description: 'Offline APK under test (default: today build)'
         default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Android-offline-2.10.apk'
