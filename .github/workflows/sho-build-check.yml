@@ -112,9 +112,15 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'windows-app.png'
           $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
           if (-not (Test-Path $edge)) { $edge = 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' }
+          Write-Host "edge: $edge (exists: $(Test-Path $edge))"
+          try { $code = (Invoke-WebRequest -Uri 'http://127.0.0.1:8787/' -UseBasicParsing -TimeoutSec 15).StatusCode; Write-Host "app page status: $code" } catch { Write-Host "app page request failed: $($_.Exception.Message)" }
           if (Test-Path $edge) {
-            & $edge --headless=new --disable-gpu --hide-scrollbars --window-size=1280,900 --virtual-time-budget=15000 "--screenshot=$out" "http://127.0.0.1:8787/" 2>$null
+            $prof = Join-Path $env:RUNNER_TEMP 'edge-profile'
+            $log = Join-Path $env:RUNNER_TEMP 'edge.log'
+            $eargs = @('--headless','--disable-gpu','--no-sandbox','--no-first-run','--no-default-browser-check',"--user-data-dir=$prof",'--hide-scrollbars','--window-size=1280,900','--virtual-time-budget=20000',"--screenshot=$out",'http://127.0.0.1:8787/')
+            & $edge @eargs *> $log
             Start-Sleep -Seconds 2
+            if (Test-Path $log) { Write-Host '--- edge log ---'; Get-Content $log -Tail 20 | Out-String | Write-Host }
           }
           if (Test-Path $out) {
             "saved the app page screenshot: $out ($((Get-Item $out).Length) bytes)"
