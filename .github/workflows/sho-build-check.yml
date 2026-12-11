@@ -26,7 +26,7 @@ on:
         default: 'Sho-Android-lan-0.5.apk'
       apk_url:
         description: 'Full download URL for the APK under test (overrides apk_asset)'
-        default: ''
+        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Android-lan-0.8.apk'
 
 permissions:
   contents: write
@@ -496,9 +496,9 @@ jobs:
         run: |
           set -e
           base=https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main
-          curl -sSL -o offline.apk "$base/Sho-Android-offline-2.9.apk"
-          curl -sSL -o online.apk  "$base/Sho-Android-online-2.2.apk"
-          curl -sSL -o lan.apk     "$base/Sho-Android-lan-0.7.apk"
+          curl -sSL -o offline.apk "$base/Sho-Android-offline-2.10.apk"
+          curl -sSL -o online.apk  "$base/Sho-Android-online-2.3.apk"
+          curl -sSL -o lan.apk     "$base/Sho-Android-lan-0.8.apk"
           ls -l *.apk
 
       - name: Prepare the WebView reader
