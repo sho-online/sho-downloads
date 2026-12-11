@@ -185,7 +185,7 @@ jobs:
       - name: Start the real host from the installed app
         run: |
           set -e
-          APP=$(dirname "$(find sho-installed -maxdepth 3 -name host.mjs | head -1)")
+          APP=$(realpath "$(dirname "$(find "$GITHUB_WORKSPACE/sho-installed" -maxdepth 3 -name host.mjs | head -1)")")
           echo "host at: $APP"
           cd "$APP"
           node -e "const c=require('./sho.config.json'); c.port=8787; c.lan=true; c.serverUrl='https://sho-license.nada3tia-1100.workers.dev'; require('fs').writeFileSync('sho.config.json', JSON.stringify(c,null,2))"
