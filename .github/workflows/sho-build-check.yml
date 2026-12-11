@@ -33,17 +33,20 @@ jobs:
       - name: Download installer parts and reassemble
         shell: pwsh
         run: |
-          $base = "${{ inputs.offline_url }}"
+          # The parts live in a public test release (sho-ci-fixtures). Anonymous API: no token needed.
+          $rel = "${{ inputs.release_tag }}"
+          $api = "https://api.github.com/repos/sho-online/sho-ci-fixtures/releases/tags/$rel"
+          $j = Invoke-RestMethod -Uri $api -Headers @{ 'User-Agent' = 'sho-ci' } -TimeoutSec 60
+          $assets = $j.assets | Sort-Object name
+          if (-not $assets) { Write-Error "no assets on release $rel"; exit 1 }
+          "assets: " + (($assets | ForEach-Object { $_.name }) -join ', ')
           $out = "$env:RUNNER_TEMP\setup.exe"
           $fs = [System.IO.File]::Create($out)
-          for ($i = 0; $i -lt 12; $i++) {
-            $n = '{0:d2}' -f $i
-            $u = "$base$n"
-            Write-Host "part $n from $u"
-            Invoke-WebRequest -Uri $u -OutFile "$env:RUNNER_TEMP\p$n" -UseBasicParsing
-            $b = [System.IO.File]::ReadAllBytes("$env:RUNNER_TEMP\p$n")
+          foreach ($a in $assets) {
+            Invoke-WebRequest -Uri $a.browser_download_url -OutFile "$env:RUNNER_TEMP\p.part" -UseBasicParsing -TimeoutSec 600
+            $b = [System.IO.File]::ReadAllBytes("$env:RUNNER_TEMP\p.part")
             $fs.Write($b, 0, $b.Length)
-            Remove-Item "$env:RUNNER_TEMP\p$n"
+            "wrote $($b.Length) bytes from $($a.name)"
           }
           $fs.Close()
           $f = Get-Item $out
