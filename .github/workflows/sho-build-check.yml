@@ -14,10 +14,10 @@ on:
         default: 'Sho-CI-TestRig-v31.41-final31.exe'
       offline_url:
         description: 'Full download URL for the installer under test'
-        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final42.exe'
+        default: 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final43.exe'
       expected_md5:
         description: 'Expected md5 of the installer (empty to skip the check)'
-        default: 'ebb330817282142340ecea007093c082'
+        default: '1387d3d64adb590bc604686b87a0194a'
       online_asset:
         description: 'Windows online installer asset name (empty to skip)'
         default: ''
@@ -39,7 +39,7 @@ jobs:
       - name: Download the installer under test
         shell: pwsh
         run: |
-          $u = "${{ inputs.offline_url || 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final42.exe' }}"
+          $u = "${{ inputs.offline_url || 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final43.exe' }}"
           $out = "$env:RUNNER_TEMP\setup.exe"
           Write-Host "downloading $u"
           Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
@@ -47,7 +47,7 @@ jobs:
           "installer bytes: $($f.Length)"
           $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
           "md5: $md5"
-          $want = "${{ inputs.expected_md5 || 'ebb330817282142340ecea007093c082' }}"
+          $want = "${{ inputs.expected_md5 || '1387d3d64adb590bc604686b87a0194a' }}"
           if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
           if ($f.Length -lt 100MB) { Write-Error "installer looks truncated"; exit 1 }
 
