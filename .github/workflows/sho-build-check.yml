@@ -136,7 +136,13 @@ jobs:
           script: |
             adb install -r lan.apk
             adb shell am start -n com.sho.accounts.lan/com.sho.app.MainActivity
-            sleep 20
+            sleep 15
+            # answer the location prompt so the app's own screen is what we assert on
+            adb shell pm grant com.sho.accounts.lan android.permission.ACCESS_FINE_LOCATION || true
+            adb shell pm grant com.sho.accounts.lan android.permission.ACCESS_COARSE_LOCATION || true
+            adb shell input keyevent KEYCODE_BACK || true
+            adb shell am start -n com.sho.accounts.lan/com.sho.app.MainActivity
+            sleep 15
             adb shell dumpsys activity activities > activities.txt || true
             adb shell uiautomator dump /sdcard/ui.xml || true
             adb pull /sdcard/ui.xml ui.xml || true
@@ -145,9 +151,18 @@ jobs:
             echo "--- top activity ---"
             grep -iE 'mResumedActivity|topResumedActivity' activities.txt | head -5 || true
 
-      - name: Assert the app is the foreground activity and did not crash
+      - name: Assert the app's own pairing screen is in front and it did not crash
         run: |
-          if ! grep -qi 'com.sho.accounts.lan' activities.txt; then echo "app is not in the foreground"; exit 1; fi
+          echo "--- top activity ---"
+          grep -iE 'mResumedActivity' activities.txt | head -3
+          if ! grep -iE 'mResumedActivity.*com\.sho\.accounts\.lan' activities.txt; then
+            echo "the app is not the resumed activity"; exit 1
+          fi
+          echo "--- pairing screen text from the UI dump ---"
+          grep -o 'text="[^"]\{3,80\}"' ui.xml | head -20
+          if ! grep -qE 'اربط|ربط|الكود|أوفلاين|شو' ui.xml; then
+            echo "the app's own screen is not showing"; exit 1
+          fi
           if grep -q 'FATAL EXCEPTION' logcat.txt; then
             echo "the app crashed:"; grep -A15 'FATAL EXCEPTION' logcat.txt | head -40; exit 1
           fi
