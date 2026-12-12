@@ -355,6 +355,8 @@ async function reportSig(env) {
 
 // (Dec 12) سجل تغييرات لمزامنة الفروق: أي إضافة/تعديل/مسح على جدول مهم بيتسجل هنا
 // بـtrigger، فالجهاز التاني بيطلب اللي اتغير بعده بس بدل ما يسحب الصفحة الأولى كلها.
+// (Dec 12) الحقول الفاضية بتاكل بايت في كل صف: بنشيل null و'' بس (الصفر وfalse قيم حقيقية ومبنشيلهاش).
+const trimRow = (o) => { const r = {}; for (const k in o) { const v = o[k]; if (v === null || v === '') continue; r[k] = v; } return r; };
 const SYNC_TABLES = ['sales', 'products', 'parties', 'debts', 'payments', 'expenses', 'purchases', 'purchase_lines', 'sale_refunds', 'sale_returns', 'writeoffs', 'services', 'repairs', 'settings', 'box_moves', 'cash_moves', 'adjustments', 'advances', 'advance_repayments', 'supplier_payments'];
 let syncReady = false;
 // (Dec 12) سجل التغييرات مايكبرش للأبد: بنمسح الأقدم ونسيب علامة مائية (watermark).
@@ -545,8 +547,8 @@ async function periodState(env, from, to) {
     const st = {
         sales: sales.map(x => mapSale(x, refunds, cashierNames)),
         saleReturns: (await all('SELECT * FROM sale_returns')).map(r => ({ saleId: r.sale_id, qty: r.qty, amount: r.amount, ts: r.ts, credit: !!r.credit })),
-        products: (await all('SELECT * FROM products')).map(p => ({ hasImage: imgIds.has(p.id), id: p.id, createdAt: p.created_at, name: p.name, category: p.category, barcode: p.barcode, qty: p.qty, cost: p.cost, price: p.price, lowAt: p.low_at, trackImei: p.track_imei === 1, imeiLegacy: p.imei_legacy || 0, wholesale: p.wholesale ?? null, minPrice: p.min_price ?? null, notes: p.notes || '', active: p.active === 0 ? 0 : 1, unit: p.unit || 'قطعة', units: (() => { try { return p.units ? JSON.parse(p.units) : []; } catch { return []; } })() })),
-        customers: (await all('SELECT * FROM parties')).filter(p => p.kind === 'customer').map(p => ({ id: p.id, name: p.name, phone: p.phone || '', noCredit: !!(p.no_credit), createdAt: p.created_at })),
+        products: (await all('SELECT * FROM products')).map(p => ({ hasImage: imgIds.has(p.id), id: p.id, createdAt: p.created_at, name: p.name, category: p.category, barcode: p.barcode, qty: p.qty, cost: p.cost, price: p.price, lowAt: p.low_at, trackImei: p.track_imei === 1, imeiLegacy: p.imei_legacy || 0, wholesale: p.wholesale ?? null, minPrice: p.min_price ?? null, notes: p.notes || '', active: p.active === 0 ? 0 : 1, unit: p.unit || 'قطعة', units: (() => { try { return p.units ? JSON.parse(p.units) : []; } catch { return []; } })() })).map(trimRow),
+        customers: (await all('SELECT * FROM parties')).filter(p => p.kind === 'customer').map(p => ({ id: p.id, name: p.name, phone: p.phone || '', noCredit: !!(p.no_credit), createdAt: p.created_at })).map(trimRow).slice(0,0),
         purchases: [], expenses: [], debts: [], payments: [], writeoffs: [], boxMoves: [], services: [], maintSales: [],
         settings: settingsState(Object.fromEntries(settingsRows.map(r => [r.key, r.value])), env),
     };
@@ -663,7 +665,7 @@ async function handleBootstrap(req, env, user) {
         salesTotal: (salesTotalRow && salesTotalRow.results && salesTotalRow.results[0] && salesTotalRow.results[0].c) || sales.results.length,
         salesWindowFrom: sales.results.length ? sales.results[sales.results.length - 1].ts : null,
         returnLog: rlog.results.map(r => ({ invoiceId: r.invoice_id, ts: r.ts, retNo: r.ret_no == null ? null : r.ret_no })),
-        products: products.results.filter(p => !p.maint).map(p => ({ hasImage: imgIds.has(p.id), id: p.id, createdAt: p.created_at, name: p.name, category: p.category, barcode: p.barcode, qty: p.qty, cost: p.cost, price: p.price, lowAt: p.low_at, trackImei: p.track_imei === 1, imeiLegacy: p.imei_legacy || 0, wholesale: p.wholesale ?? null, minPrice: p.min_price ?? null, notes: p.notes ?? '', active: p.active === 0 ? 0 : 1, unit: p.unit || 'قطعة', units: (() => { try { return p.units ? JSON.parse(p.units) : []; } catch { return []; } })() })),
+        products: products.results.filter(p => !p.maint).map(p => ({ hasImage: imgIds.has(p.id), id: p.id, createdAt: p.created_at, name: p.name, category: p.category, barcode: p.barcode, qty: p.qty, cost: p.cost, price: p.price, lowAt: p.low_at, trackImei: p.track_imei === 1, imeiLegacy: p.imei_legacy || 0, wholesale: p.wholesale ?? null, minPrice: p.min_price ?? null, notes: p.notes ?? '', active: p.active === 0 ? 0 : 1, unit: p.unit || 'قطعة', units: (() => { try { return p.units ? JSON.parse(p.units) : []; } catch { return []; } })() })).map(trimRow),
         maintProducts: products.results.filter(p => p.maint).map(p => ({ id: p.id, createdAt: p.created_at, name: p.name, category: p.category, barcode: p.barcode, qty: p.qty, cost: p.cost, price: p.price, lowAt: p.low_at, notes: p.notes ?? '', active: p.active === 0 ? 0 : 1 })),
         exchanges: (exRows.results || []).map(x => ({ id: x.id, saleId: x.sale_id, invoiceId: x.invoice_id, backTotal: x.back_total, takeTotal: x.take_total, diff: x.diff, method: x.method || '', note: x.note || '', ts: x.ts })),
         sales: handleBootstrap.probe ? [] : sales.results.map(x => mapSale(x, refunds.results, cashierNames)),
@@ -677,8 +679,8 @@ async function handleBootstrap(req, env, user) {
         expenses: expenses.results.map(x => ({ id: x.id, label: x.label, amount: x.amount, ts: x.ts, cat: x.cat || '', noCash: !!x.no_cash })),
         categories: categories.results.map(c => ({ id: c.id, name: c.name })),
         maintCategories: (() => { try { const a = JSON.parse(s.maint_cats || '[]'); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch (e) { return []; } })(),
-        customers: parties.results.filter(p => p.kind === 'customer').map(p => ({ id: p.id, name: p.name, phone: p.phone || '', noCredit: !!(p.no_credit), createdAt: p.created_at })),
-        suppliers: parties.results.filter(p => p.kind === 'supplier').map(p => ({ id: p.id, name: p.name, createdAt: p.created_at })),
+        customers: parties.results.filter(p => p.kind === 'customer').map(p => ({ id: p.id, name: p.name, phone: p.phone || '', noCredit: !!(p.no_credit), createdAt: p.created_at })).map(trimRow).slice(0,0),
+        suppliers: parties.results.filter(p => p.kind === 'supplier').map(p => ({ id: p.id, name: p.name, createdAt: p.created_at })).map(trimRow).slice(0,0),
         debts: debts.results.map(d => ({ id: d.id, customer: d.customer, total: d.total, paid: d.paid, ts: d.ts, saleId: d.sale_id })),
         payments: payments.results.map(p => ({ id: p.id, debtId: p.debt_id, saleId: p.sale_id || null, customer: p.customer, amount: p.amount, ts: p.ts, wallet: p.wallet === 'vodafone' ? 'vodafone' : (p.wallet === 'ip' ? 'ip' : 'cash') })),
         saleReturns: saleRetRows.results.map(r => ({ saleId: r.sale_id, qty: r.qty, amount: r.amount, ts: r.ts, credit: !!r.credit })),
