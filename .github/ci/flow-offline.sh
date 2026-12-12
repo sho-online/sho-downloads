@@ -20,10 +20,13 @@ echo "== 1. install and launch the offline app"
 adb uninstall $PKG >/dev/null 2>&1 || true
 adb install -r offline.apk || { echo "FAIL: install"; exit 1; }
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+# the app builds its local server on first start; reading the page before that blocks the
+# main thread and the CDP call times out, so give it a quiet minute first
+sleep 60
 
 echo "== 2. read the device code from the app's own screen"
 DEV=""
-for i in $(seq 1 24); do
+for i in $(seq 1 20); do
   S=$(sock)
   echo "attempt $i: devtools socket=[$S]"
   if forward; then
@@ -32,9 +35,10 @@ for i in $(seq 1 24); do
     DEV=$(printf '%s' "$T" | grep -o 'SHO-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}' | head -1)
     [ -n "$DEV" ] && break
   else
-    echo "attempt $i: no devtools socket yet"
+    echo "attempt $i: no devtools socket yet - relaunching the app"
+    adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
   fi
-  sleep 5
+  sleep 15
 done
 adb exec-out screencap -p > shot-activation.png || true
 adb logcat -d > logcat-activation.txt || true
