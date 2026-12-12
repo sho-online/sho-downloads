@@ -5502,7 +5502,8 @@ function salesCustomersHTML() {
     if (ui.custOpen) return custCardHTML(ui.custOpen);
     const m = new Map(); const g = n => { let r = m.get(n); if (!r) { r = { n, count: 0, total: 0, debt: 0, last: 0 }; m.set(n, r); } return r; };
     // (Dec 12) عدّاد وإجمالي كل عميل من السيرفر (كل الفواتير)، مش من النافذة اللي على الجهاز.
-    const _cs = (_nums && _nums.cust) ? _nums.cust : null;
+    if (!_cmap && !_cmapBusy) { try { fetchCustMap(); } catch (e) { } }
+    const _cs = _cmap || null;
     if (_cs) { for (const n in _cs) { const v = _cs[n]; if (!v) continue; const r = g(n); r.count = v.n; r.invoices = v.invoices; r.total = v.total; } }
     state.sales.forEach(s => { const n = (s.customer || '').trim(); if (!n || n === 'زبون نقدي') return; const r = g(n); r.last = Math.max(r.last, s.ts); });
     state.debts.forEach(d => { const n = (d.customer || '').trim(); if (!n) return; g(n).debt += Model.debtRemaining(d); });
@@ -6392,6 +6393,19 @@ async function bootInner() {
 // (Dec 12) الأرقام اللي بتجمع على المبيعات (دخل النهارده، الخزنة، عدّاد المبيعات، عدّاد كل عميل)
 // بتتحسب على السيرفر على كل الصفوف، لأن state.sales نافذة صغيرة مش المحل كله.
 let _nums = null, _numsAt = 0, _numsBusy = false;
+// (Dec 12) خريطة العملاء بقت تتحمّل لما شاشة العملاء تفتح، مش مع كل فتح للبرنامج.
+let _cmap = null, _cmapAt = 0, _cmapBusy = false;
+async function fetchCustMap() {
+    if (_cmapBusy) return;
+    _cmapBusy = true;
+    try {
+        const r = await fetch('/api/customer-map');
+        if (r.status === 200) {
+            const j = await r.json().catch(() => null);
+            if (j && j.ok && j.cust) { _cmap = j.cust; _cmapAt = Date.now(); try { if (typeof render === 'function') render(true); } catch (e) { } }
+        }
+    } catch (e) { } finally { _cmapBusy = false; }
+}
 const numsPrep = () => '<span class="dash-lock">بيتحضّر…</span>';
 async function fetchNums() {
     if (_numsBusy) return;
