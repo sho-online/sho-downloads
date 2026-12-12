@@ -71,12 +71,15 @@ const nowMs = Date.now();
 const t0 = Date.now();
 db.exec('BEGIN');
 const ip = db.prepare('INSERT INTO products (id, name, category, barcode, qty, cost, price, created_at) VALUES (?,?,?,?,?,?,?,?)');
-const CAT = Math.min(N, 2000); // a real shop has thousands of products, not one per sale
-for (let i = 0; i < CAT; i++) ip.run('p' + i, 'منتج رقم ' + i, 'عام', '6220000' + String(i).padStart(6, '0'), 50, 700 + i, 1000 + i, nowMs - i * 1000);
+// (Dec 12) أعداد قابلة للتحكم من البيئة عشان نقيس مقاس المحل الحقيقي (4,000 منتج / 20,000 عميل / 5,000 فاتورة)
+const NP = Number(process.env.SEED_PRODUCTS || Math.min(N, 2000));
+const NC = Number(process.env.SEED_CUSTOMERS || Math.min(N, 2000));
+const NS = Number(process.env.SEED_SALES || N);
+for (let i = 0; i < NP; i++) ip.run('p' + i, 'منتج رقم ' + i, 'عام', '6220000' + String(i).padStart(6, '0'), 50, 700 + i, 1000 + i, nowMs - i * 1000);
 const ic = db.prepare("INSERT INTO parties (id, kind, name, created_at) VALUES (?,?,?,?)");
-for (let i = 0; i < CAT; i++) ic.run('c' + i, 'customer', 'عميل ' + i, nowMs - i * 1000);
+for (let i = 0; i < NC; i++) ic.run('c' + i, 'customer', 'عميل ' + i, nowMs - i * 1000);
 const is = db.prepare('INSERT INTO sales (id, product_id, name, qty, price, cost, total, customer, method, created_by, ts, invoice_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
-for (let i = 0; i < N; i++) is.run('s' + i, 'p' + (i % CAT), 'منتج رقم ' + (i % CAT), 1, 5000, 3000, 5000, 'عميل ' + (i % CAT), 'cash', null, nowMs - i * 1000, 'inv' + i);
+for (let i = 0; i < NS; i++) is.run('s' + i, 'p' + (i % NP), 'منتج رقم ' + (i % NP), 1, 5000, 3000, 5000, 'عميل ' + (i % NC), 'cash', null, nowMs - i * 1000, 'inv' + i);
 db.exec('COMMIT');
 // a real shop's sales all carry an invoice number; give the seed one so the app's
 // legacy-number backfill does not run (that path is not what this ladder measures)
