@@ -24,6 +24,25 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 |
 # main thread and the CDP call times out, so give it a quiet minute first
 sleep 60
 
+echo "== 1b. three cold opens: the process must never die"
+for c in 1 2 3; do
+  adb shell am force-stop $PKG
+  sleep 3
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+  sleep 45
+  if adb shell pidof $PKG >/dev/null 2>&1; then
+    echo "cold open $c: process alive"
+  else
+    echo "cold open $c: process gone - checking for a renderer crash"
+    adb logcat -d | grep -iE 'Renderer process .* crash detected|triggering application crash' | tail -3
+    fail "the app died on cold open $c"
+  fi
+done
+adb shell am force-stop $PKG
+sleep 3
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+sleep 60
+
 echo "== 2. read the device code from the app's own screen"
 DEV=""
 for i in $(seq 1 20); do
