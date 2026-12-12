@@ -26,19 +26,7 @@ jobs:
           disable-animations: false
           emulator-boot-timeout: 900
           script: |
-            for f in $(echo "${{ inputs.apks }}" | tr ',' ' '); do
-              echo "=== $f"
-              adb install -r "ci/measure/$f"
-              adb logcat -c || true
-              adb shell am start -n com.sho.accounts/com.sho.app.MainActivity
-              for i in $(seq 1 120); do
-                sleep 5
-                if adb logcat -d | grep -q 'rows-done'; then break; fi
-              done
-              adb logcat -d | grep -E 'SHO-T' | sed 's/^.*SHO-T/SHO-T/' | tee "proof-$f.txt" || true
-              adb exec-out screencap -p > "shot-$f.png" || true
-              adb uninstall com.sho.accounts >/dev/null 2>&1 || true
-            done
+            APKS="${{ inputs.apks }}" sh .github/ci/measure.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
