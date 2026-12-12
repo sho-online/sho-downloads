@@ -27,6 +27,25 @@ forward() {
   done
   return 1
 }
+
+# the page's own API, called from inside the page: start the call, then poll for its result
+apicall() {
+  local url="$1" body="$2" js
+  if [ -n "$body" ]; then
+    js="window.__shoR=null;fetch('$url',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify($body)}).then(r=>r.text()).then(t=>window.__shoR=t).catch(e=>window.__shoR='ERR '+e);'started'"
+  else
+    js="window.__shoR=null;fetch('$url').then(r=>r.text()).then(t=>window.__shoR=t).catch(e=>window.__shoR='ERR '+e);'started'"
+  fi
+  EXPR="$js" node /tmp/cdp/eval.mjs >/dev/null 2>&1 || true
+  local i out
+  for i in $(seq 1 20); do
+    sleep 2
+    out=$(CDP_TIMEOUT=10000 EXPR='window.__shoR' node /tmp/cdp/eval.mjs 2>/dev/null | tr -d '"')
+    case "$out" in ''|null|TIMEOUT|NO_PAGE) continue;; *) printf '%s' "$out"; return 0;; esac
+  done
+  printf 'TIMEOUT'
+}
+
 page_text() { EXPR='document.body.innerText' node /tmp/cdp/eval.mjs 2>/dev/null || true; }
 ev() { EXPR="$1" node /tmp/cdp/eval.mjs 2>/dev/null || true; }
 
@@ -92,7 +111,7 @@ CODE=$(python3 -c "import json;d=json.load(open('/tmp/code.json'));print(d.get('
 if [ -n "$CODE" ]; then pass "panel returned an activation code"; else fail "panel returned no code: $(head -c 200 /tmp/code.json)"; exit 1; fi
 
 echo "== 4. activate the app with that code"
-R=$(ev "fetch('/api/activate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({phone:'$PHONE',code:'$CODE'})}).then(r=>r.text())")
+R=$(apicall /api/activate "{phone:'$PHONE',code:'$CODE'}")
 echo "activate response: ${R:0:220}"
 case "$R" in *'"ok":true'*) pass "the app accepted the real code";; *) fail "activation failed: ${R:0:200}";; esac
 ev "location.reload(); 'reloaded'" >/dev/null
@@ -105,18 +124,18 @@ if [ -n "$OK" ]; then pass "the app left the activation screen and opened the sh
 adb exec-out screencap -p > shot-after-activation.png || true
 
 echo "== 5. add a product"
-P=$(ev "fetch('/api/products',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name:'منتج فحص أندرويد',qty:5,cost:10,price:15})}).then(r=>r.text())")
+P=$(apicall /api/products "{name:'منتج فحص أندرويد',qty:5,cost:10,price:15}")
 echo "product response: ${P:0:220}"
 case "$P" in *'"ok":true'*) pass "the product was created";; *) fail "product creation failed: ${P:0:200}";; esac
 PID=$(python3 -c "import json,sys;d=json.loads('''$P''');print(d.get('id') or (d.get('product') or {}).get('id') or '')" 2>/dev/null || true)
 if [ -z "$PID" ]; then
-  PID=$(ev "fetch('/api/bootstrap').then(r=>r.json()).then(j=>{const p=(j.products||[]).find(x=>x.name==='منتج فحص أندرويد');return p?String(p.id):'';})" | tr -d '"')
+  PID=$(apicall "/api/bootstrap" "" | python3 -c "import json,sys;d=json.load(sys.stdin);print(next((str(p.get('id')) for p in (d.get('products') or []) if p.get('name')=='منتج فحص أندرويد'),''))" 2>/dev/null || true)
 fi
 echo "product id: $PID"
 [ -n "$PID" ] && pass "the product is in the shop with id $PID" || fail "could not read the new product back"
 
 echo "== 6. sell two of it"
-S=$(ev "fetch('/api/sales',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({productId:$PID,qty:2,method:'cash'})}).then(r=>r.text())")
+S=$(apicall /api/sales "{productId:$PID,qty:2,method:'cash'}")
 echo "sale response: ${S:0:220}"
 case "$S" in *'"ok":true'*) pass "the sale was recorded";; *) fail "sale failed: ${S:0:200}";; esac
 
@@ -127,7 +146,7 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 |
 B=""
 for i in $(seq 1 24); do
   sleep 5
-  if forward; then B=$(ev "fetch('/api/bootstrap').then(r=>r.json()).then(j=>JSON.stringify({sales:(j.sales||[]).length,total:(j.sales||[]).reduce((s,x)=>s+Number(x.total||0),0),qty:((j.products||[]).find(p=>p.name==='منتج فحص أندرويد')||{}).qty}))" | tr -d '"'); [ -n "$B" ] && break; fi
+  if forward; then B=$(apicall "/api/bootstrap" "" | python3 -c "import json,sys;d=json.load(sys.stdin);print(json.dumps({'sales':len(d.get('sales') or []),'total':sum(float(x.get('total') or 0) for x in (d.get('sales') or [])),'qty':next((p.get('qty') for p in (d.get('products') or []) if p.get('name')=='منتج فحص أندرويد'),None)}))" 2>/dev/null || echo '{}'); [ -n "$B" ] && break; fi
 done
 echo "after restart: $B"
 python3 - "$B" <<'PY'
