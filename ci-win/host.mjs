@@ -11,6 +11,16 @@ import dgram from 'node:dgram';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+
+// (Dec 12) حد أقصى اتنين طلبات في نفس الوقت على miniflare: أكتر من كده بيرجّع "fetch failed".
+let _mfActive = 0; const _mfQueue = [];
+function mfSlot() {
+  return new Promise(res => { if (_mfActive < 2) { _mfActive++; res(); } else _mfQueue.push(res); });
+}
+function mfFree() {
+  const next = _mfQueue.shift();
+  if (next) next(); else if (_mfActive > 0) _mfActive--;
+}
 import { deviceFingerprint } from './fingerprint.mjs';
 import { osInstallId, activationDir } from './osinstall.mjs';
 import { makeVerifier, licenseState, tryCheckin, tryActivateCode } from './license.mjs';
@@ -1381,9 +1391,25 @@ async function handleRequest(req, res) {
         // sees its internal URL (sho.local) and rejects mismatches (403).
         if (!['host', 'content-length', 'connection', 'origin', 'referer'].includes(k)) headers[k] = v;
       }
-      const wres = await mf.dispatchFetch('http://sho.local' + u.pathname + u.search, {
-        method: req.method, headers, body,
-      });
+      // (Dec 12) miniflare بيرمي "fetch failed" لما أكتر من طلب تقيل يشتغل في نفس الوقت على D1.
+      // بنسمح باتنين في نفس الوقت بس، وبنعيد محاولة القراءات (GET/HEAD) مرة واحدة.
+      await mfSlot();
+      let wres;
+      try {
+        wres = await mf.dispatchFetch('http://sho.local' + u.pathname + u.search, {
+          method: req.method, headers, body,
+        });
+      } catch (e1) {
+        const isRead = req.method === 'GET' || req.method === 'HEAD';
+        if (!isRead) { mfFree(); throw e1; }
+        await new Promise(r => setTimeout(r, 250));
+        try {
+          wres = await mf.dispatchFetch('http://sho.local' + u.pathname + u.search, {
+            method: req.method, headers, body,
+          });
+        } catch (e2) { mfFree(); throw e2; }
+      }
+      mfFree();
       const out = {};
       wres.headers.forEach((v, k) => { if (!['content-encoding', 'transfer-encoding', 'connection', 'set-cookie'].includes(k)) out[k] = v; });
       // loopback is http, and the app marks cookies Secure (it expects https): strip that here.
