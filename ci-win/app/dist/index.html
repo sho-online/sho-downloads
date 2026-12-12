@@ -4930,21 +4930,21 @@ const callBusy = new Set();
 document.addEventListener('input', (e) => { const t = e.target; if (t && t.matches && t.matches('input[type="date"]')) { try { paintDateHints(); } catch (x) { } } }, true);
 document.addEventListener('change', (e) => { const t = e.target; if (t && t.matches && t.matches('input[type="date"]')) { try { paintDateHints(); } catch (x) { } } }, true);
 document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('button'); if (b) window.__lastBtn = { b, t: Date.now() }; }, true);
-async function call(path, body, okMessage, onOk, onFail) {
+async function call(path, body, okMessage, onOk, onFail, failMsg) {
     if (callBusy.has(path)) return false;
     callBusy.add(path);
     // Instant feedback: the button that was just tapped shows «بيتسجل...» and is disabled until the answer comes back.
     let bb = null, bt = '';
     try { const e = window.__lastBtn; if (e && e.b && e.b.isConnected && Date.now() - e.t < 1500 && !e.b.disabled) { bb = e.b; bt = bb.textContent; bb.disabled = true; bb.textContent = 'بيتسجل...'; } } catch (x) { }
-    try { return await call0(path, body, okMessage, onOk, onFail); }
+    try { return await call0(path, body, okMessage, onOk, onFail, failMsg); }
     // Offline (or the server is unreachable): say it plainly, and nothing was saved.
-    catch (err) { netOk = false; toast('مفيش اتصال بالسيرفر، حاول تاني.', true); return false; }
+    catch (err) { netOk = false; toast(failMsg || 'مفيش اتصال بالسيرفر، حاول تاني.', true); return false; }
     finally { callBusy.delete(path); try { if (bb && bb.isConnected) { bb.disabled = false; bb.textContent = bt; } } catch (x) { } }
 }
-async function call0(path, body, okMessage, onOk, onFail) {
+async function call0(path, body, okMessage, onOk, onFail, failMsg) {
     const { status, body: b } = await api(path, body);
     if (status === 401) { boot(); return false; }
-    if (!b.ok) { if (b.priceChanged && onFail) { await refresh(); onFail(b); return false; } if (b.insufficient && onFail) { toast(b.error || 'الرصيد مش مكفّي.', true); onFail(b); return false; } toast(b.error || 'حصلت مشكلة، حاول تاني.', true); return false; }
+    if (!b.ok) { if (b.priceChanged && onFail) { await refresh(); onFail(b); return false; } if (b.insufficient && onFail) { toast(b.error || 'الرصيد مش مكفّي.', true); onFail(b); return false; } toast(b.error || failMsg || 'حصلت مشكلة، حاول تاني.', true); return false; }
     if (await refresh(true) === false) return false;
     if (onOk) onOk();
     clearDrafts(false);
@@ -12228,7 +12228,7 @@ const actions = {
         const fin = () => sdBusy.delete(sid);
         const payLbl = (payMethod(picked) || {}).label || null;
         const body = { methodLabel: pays ? 'مقسّم' : payLbl, lines: lines.map(l => l.k === 'c' ? { productId: l.productId, qty: l.qty, expectPrice: l.price, ...(l.deviceId ? { deviceId: l.deviceId } : {}), ...(l.unitPrice ? { unitPrice: l.unitPrice } : {}) } : { name: l.name, price: l.price, cost: l.cost, qty: l.qty }), customer: val('sl-customer'), ...(pays ? { pays, method: 'cash' } : { method, deptAccount }), ref: slot.ref, ...((val('sl-invdv') || '').trim() ? { invDiscount: { type: val('sl-invdt') === 'amount' ? 'amount' : 'percent', value: val('sl-invdv') } } : {}), ...((method === 'cash' || method === 'vodafone') && deptAccount !== 'drawer' && deptAccount !== 'ip' && (val('sl-recv') || '').trim() !== '' ? { received: val('sl-recv') } : {}) };
-        call('/api/sales', body, 'اتسجلت الفاتورة.', onOk, () => { slPriceDrift(sdActive(), (sdActive() || {}).lines || []); }).then(fin, fin);
+        call('/api/sales', body, 'اتسجلت الفاتورة.', onOk, () => { slPriceDrift(sdActive(), (sdActive() || {}).lines || []); }, 'البيعة ماتحفظتش. جرّب تاني.').then(fin, fin);
     },
     'vfwarn-x'() { ui.vfWarn = false; render(true); },
     'add-line'() {
