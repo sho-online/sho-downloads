@@ -38,25 +38,6 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 |
 # main thread and the CDP call times out, so give it a quiet minute first
 sleep 60
 
-echo "== 1b. three cold opens: the process must never die"
-for c in 1 2 3; do
-  adb shell am force-stop $PKG
-  sleep 3
-  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-  sleep 35
-  if adb shell pidof $PKG >/dev/null 2>&1; then
-    echo "cold open $c: process alive"
-  else
-    echo "cold open $c: process gone - checking for a renderer crash"
-    adb logcat -d | grep -iE 'Renderer process .* crash detected|triggering application crash' | tail -3
-    fail "the app died on cold open $c"
-  fi
-done
-adb shell am force-stop $PKG
-sleep 3
-adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-sleep 60
-
 echo "== 2a. preflight: can we talk to the WebView at all?"
 node -v || true
 FIRST=$(sock)
@@ -161,6 +142,26 @@ raise SystemExit(0 if ok else 1)
 PY
 [ $? -eq 0 ] || FAIL=1
 adb exec-out screencap -p > shot-after-restart.png || true
+
+echo "== 1b. three cold opens: the process must never die"
+for c in 1 2 3; do
+  adb shell am force-stop $PKG
+  sleep 3
+  adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+  sleep 35
+  if adb shell pidof $PKG >/dev/null 2>&1; then
+    echo "cold open $c: process alive"
+  else
+    echo "cold open $c: process gone - checking for a renderer crash"
+    adb logcat -d | grep -iE 'Renderer process .* crash detected|triggering application crash' | tail -3
+    fail "the app died on cold open $c"
+  fi
+done
+adb shell am force-stop $PKG
+sleep 3
+adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+sleep 60
+
 
 if [ "$FAIL" -eq 0 ]; then echo "PASS: the offline functional flow worked end to end"; else echo "FAIL: one or more offline steps failed (see above)"; fi
 exit $FAIL
