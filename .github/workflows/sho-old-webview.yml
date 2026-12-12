@@ -43,6 +43,9 @@ jobs:
           script: |
             set -x
             adb devices
+            echo "--- webview state on this image ---"
+            adb shell pm list packages | grep -i webview || echo "NO WEBVIEW PACKAGE"
+            adb shell dumpsys webviewupdate | head -20 || true
             adb shell getprop ro.build.version.sdk
             adb shell getprop ro.build.version.release
             echo "--- push and install without streaming ---"
