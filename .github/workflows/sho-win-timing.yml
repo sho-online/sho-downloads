@@ -1,0 +1,47 @@
+name: sho-win-timing
+on:
+  push:
+    branches: [ ci-win-timing ]
+  workflow_dispatch:
+jobs:
+  timing:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: deps
+        working-directory: ci-win
+        run: |
+          npm init -y | Out-Null
+          npm i miniflare@^4 qrcode-generator --no-audit --no-fund
+          python -m pip install --quiet playwright
+          python -m playwright install chromium
+      - name: seed 100k and start host
+        working-directory: ci-win
+        shell: pwsh
+        run: |
+          $env:KEEP_HOST = '1'
+          Start-Process -FilePath node -ArgumentList 'seed.mjs','100000' -RedirectStandardOutput host.out.log -RedirectStandardError host.err.log -NoNewWindow
+          $ok = $false
+          for ($i=0; $i -lt 180; $i++) {
+            Start-Sleep -Seconds 2
+            if ((Test-Path host.out.log) -and (Select-String -Path host.out.log -Pattern 'HOSTUP' -Quiet)) { $ok = $true; break }
+          }
+          Get-Content host.out.log -Tail 40
+          if (-not $ok) { Get-Content host.err.log -Tail 40; exit 1 }
+      - name: time the open in a real browser
+        working-directory: ci-win
+        shell: pwsh
+        run: |
+          python open.py
+      - name: dump host log
+        if: always()
+        working-directory: ci-win
+        shell: pwsh
+        run: |
+          if (Test-Path host.out.log) { Get-Content host.out.log -Tail 60 }
+          if (Test-Path host.err.log) { Get-Content host.err.log -Tail 60 }
