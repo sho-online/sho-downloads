@@ -1,0 +1,52 @@
+name: sho-guard-audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [ ci-win-timing ]
+    paths: [ '.github/workflows/sho-guard-audit.yml' ]
+jobs:
+  audit:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: release-v31.41-2.4-final33
+            url: https://github.com/sho-online/sho-downloads/releases/download/v31.41-2.4/Sho-Offline-Setup-v31.41-final33.exe
+          - label: hf-final46
+            url: https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final46.exe
+          - label: release-v31.2-online
+            url: https://github.com/sho-online/sho-downloads/releases/download/v31.2/Sho-Windows-Setup.exe
+    steps:
+      - name: download, install silently, audit the guard
+        shell: pwsh
+        run: |
+          $u = "${{ matrix.url }}"
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          "auditing: $u"
+          Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
+          $f = Get-Item $out
+          "bytes: $($f.Length)"
+          "md5: $((Get-FileHash $out -Algorithm MD5).Hash.ToLower())"
+          "sha256: $((Get-FileHash $out -Algorithm SHA256).Hash.ToLower())"
+          $p = Start-Process -FilePath $out -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(600000)) { Write-Warning 'installer timeout'; Stop-Process -Id $p.Id -Force }
+          else { "installer exit: $($p.ExitCode)" }
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          if (-not (Test-Path $root)) { $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho' }
+          if (-not (Test-Path $root)) { Write-Error "install dir missing"; exit 1 }
+          $w = Get-ChildItem $root -Recurse -Filter worker.js -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $w) { Write-Error "no worker.js under $root"; Get-ChildItem $root -Recurse -Depth 2 | Select-Object FullName | Out-String | Write-Host; exit 1 }
+          "worker: $($w.FullName) ($($w.Length) bytes)"
+          $t = Get-Content $w.FullName -Raw
+          "licenseGate: $([regex]::Matches($t,'licenseGate').Count)"
+          "prod key hR7Y: $([regex]::Matches($t,'hR7YDqAfMydTIPyO5nA1cjMs1J9yGvEs2DwXh7').Count)"
+          "stale key U7H8: $([regex]::Matches($t,'U7H8e7RQxMH').Count)"
+          $v = Get-ChildItem $root -Recurse -Filter version.json -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($v) { "version.json: " + (Get-Content $v.FullName -Raw) }
+          $c = Get-ChildItem $root -Recurse -Filter sho.config.json -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($c) { "sho.config.json: " + ((Get-Content $c.FullName -Raw) -replace '\s+',' ') }
+          $h = Get-ChildItem $root -Recurse -Filter host.mjs -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($h) { $ht = Get-Content $h.FullName -Raw; "host SHO_LIC: $([regex]::Matches($ht,'SHO_LIC').Count)" }
+          Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue
