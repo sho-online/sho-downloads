@@ -9882,7 +9882,9 @@ const _srvReports = new Map();
 // (Dec 12) مفتاح التقرير لازم يبقى ثابت: بنقرّب نهاية المدى لآخر اليوم. مفيش صفوف بعد
 // اللحظة الحالية، فالإجمالي زي ما هو، لكن المفتاح مايتغيرش كل مللي ثانية (كان بيجيب نفس
 // التقرير 3 مرات بمفاتيح مختلفة).
-function _snapTo(to) { const D = 864e5, now = Date.now(); if (Math.abs(to - now) > 40 * D) return to; const d = new Date(to); d.setHours(0, 0, 0, 0); return d.getTime() + D; }
+// (Dec 12) التقريب لازم يبقى ثابت: لو `to` أصلًا بداية يوم مابنزوّدش يوم كمان،
+// وإلا مفتاح الكاش اللي بيتخزن يختلف عن اللي الشاشة بتدور عليه وتفضل «بنجهّز» للأبد.
+function _snapTo(to) { const D = 864e5, now = Date.now(); if (Math.abs(to - now) > 40 * D) return to; const d = new Date(to); d.setHours(0, 0, 0, 0); const s = d.getTime(); return to === s ? s : s + D; }
 function _rk(from, to) { return from + ':' + _snapTo(to); }
 const _srvPending = new Set();
 function prefetchReports() {
