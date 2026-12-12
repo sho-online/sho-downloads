@@ -20,7 +20,7 @@ jobs:
       - name: download and silently install the packaged build
         shell: pwsh
         run: |
-          $u = 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final33.exe'
+          $u = 'https://github.com/sho-online/sho-downloads/releases/download/v31.41-2.4/Sho-Offline-Setup-v31.41-final33.exe'
           $out = "$env:RUNNER_TEMP\setup.exe"
           Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing
           "installer bytes: $((Get-Item $out).Length)"
