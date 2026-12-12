@@ -43,7 +43,7 @@ for c in 1 2 3; do
   adb shell am force-stop $PKG
   sleep 3
   adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-  sleep 45
+  sleep 35
   if adb shell pidof $PKG >/dev/null 2>&1; then
     echo "cold open $c: process alive"
   else
