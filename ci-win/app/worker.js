@@ -357,6 +357,7 @@ async function reportSig(env) {
 // بـtrigger، فالجهاز التاني بيطلب اللي اتغير بعده بس بدل ما يسحب الصفحة الأولى كلها.
 // (Dec 12) الحقول الفاضية بتاكل بايت في كل صف: بنشيل null و'' بس (الصفر وfalse قيم حقيقية ومبنشيلهاش).
 const trimRow = (o) => { const r = {}; for (const k in o) { const v = o[k]; if (v === null || v === '') continue; r[k] = v; } return r; };
+const NUM_NET = "(qty - COALESCE(returned_qty,0)) * price - CAST(ROUND(COALESCE(inv_disc,0) * ((qty - COALESCE(returned_qty,0)) * 1.0 / CASE WHEN qty > 0 THEN qty ELSE 1 END)) AS INTEGER) + (CASE WHEN tax_incl = 1 THEN 0 ELSE CAST(ROUND(COALESCE(tax,0) * ((qty - COALESCE(returned_qty,0)) * 1.0 / CASE WHEN qty > 0 THEN qty ELSE 1 END)) AS INTEGER) END)";
 const SYNC_TABLES = ['sales', 'products', 'parties', 'debts', 'payments', 'expenses', 'purchases', 'purchase_lines', 'sale_refunds', 'sale_returns', 'writeoffs', 'services', 'repairs', 'settings', 'box_moves', 'cash_moves', 'adjustments', 'advances', 'advance_repayments', 'supplier_payments'];
 let syncReady = false;
 // (Dec 12) سجل التغييرات مايكبرش للأبد: بنمسح الأقدم ونسيب علامة مائية (watermark).
@@ -6768,6 +6769,9 @@ const handlerCore = {
                 }
                 return json(out);
             }
+            // (Dec 12) خريطة العملاء العمرية لوحدها: بتتحسب مرة لكل تغيير بيانات (rev+sig) وبتتطلب
+            // لما شاشة العملاء أو اختيار العميل في بيع آجل تتفتح، مش مع كل فتح للبرنامج.
+            if (path === '/api/customer-map' && req.method === 'GET') return await handleCustomerMap(env);
             if (path === '/api/report-rows' && req.method === 'GET') {
                 const from = Number(url.searchParams.get('from') || 0);
                 const to = Number(url.searchParams.get('to') || 0) || Date.now() + 1;
@@ -6807,7 +6811,22 @@ const handlerCore = {
             // كود الموديل اللي الشاشة بتستخدمه، فالرقم اللي بيتعرض هو رقم المحل كله مش نافذة.
 // (Dec 12) أرقام اليوم وكل عميل وتحصيل المدفوعات: بتتحسب في SQL بدل بناء حالة المحل
 // كاملة (1.1 ثانية عند 100 ألف فاتورة). نفس تعريفات الموديل بالحرف.
-const NUM_NET = "(qty - COALESCE(returned_qty,0)) * price - CAST(ROUND(COALESCE(inv_disc,0) * ((qty - COALESCE(returned_qty,0)) * 1.0 / CASE WHEN qty > 0 THEN qty ELSE 1 END)) AS INTEGER) + (CASE WHEN tax_incl = 1 THEN 0 ELSE CAST(ROUND(COALESCE(tax,0) * ((qty - COALESCE(returned_qty,0)) * 1.0 / CASE WHEN qty > 0 THEN qty ELSE 1 END)) AS INTEGER) END)";
+
+async function handleCustomerMap(env) {
+    const revC = String((await env.DB.prepare("SELECT value FROM settings WHERE key = 'rev'").first('value').catch(() => null)) || '0');
+    const sigC = await reportSig(env);
+    await ensureReportCache(env);
+    const hitC = await reportCacheGet(env, 'custmap');
+    if (hitC && hitC.rev === revC && String(hitC.sig) === sigC && hitC.payload) {
+        return new Response(hitC.payload, { headers: { 'content-type': 'application/json; charset=utf-8' } });
+    }
+    const custRows = (await env.DB.prepare('SELECT customer, COUNT(*) AS n, COUNT(DISTINCT COALESCE(invoice_id,id)) AS inv, COALESCE(SUM(' + NUM_NET + '),0) AS total FROM sales WHERE customer IS NOT NULL AND customer <> "" AND qty > COALESCE(returned_qty,0) GROUP BY customer').all()).results || [];
+    const objC = {};
+    for (const r of custRows) objC[r.customer] = { n: r.n, invoices: r.inv, total: r.total };
+    const bodyC = JSON.stringify({ ok: true, cust: objC });
+    await reportCachePut(env, 'custmap', revC, sigC, bodyC);
+    return new Response(bodyC, { headers: { 'content-type': 'application/json; charset=utf-8' } });
+}
 async function sqlScreenNums(env, from, to, revN, sigN) {
     const one = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).first()) || {}; } catch (e) { return {}; } };
     const rows = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results || []; } catch (e) { return []; } };
@@ -6816,24 +6835,11 @@ async function sqlScreenNums(env, from, to, revN, sigN) {
     const sv = await one('SELECT COALESCE(SUM(price),0) AS s FROM services WHERE ts >= ? AND ts < ?', from, to);
     const pay = await one("SELECT COALESCE(SUM(CASE WHEN COALESCE(wallet,'cash')='cash' THEN amount ELSE 0 END),0) AS cash, COALESCE(SUM(CASE WHEN wallet='vodafone' THEN amount ELSE 0 END),0) AS vodafone, COALESCE(SUM(CASE WHEN wallet='ip' THEN amount ELSE 0 END),0) AS ip, COALESCE(SUM(CASE WHEN COALESCE(wallet,'cash') NOT IN ('cash','vodafone','ip') THEN amount ELSE 0 END),0) AS other, COALESCE(SUM(amount),0) AS total FROM payments WHERE ts >= ? AND ts < ? AND amount > 0", from, to);
     const sup = await one('SELECT COALESCE(SUM(amount),0) AS s FROM supplier_payments WHERE ts >= ? AND ts < ?', from, to);
-    // (Dec 12) خريطة العملاء دي عمرية (شاشة العملاء بتعرض كل الفواتير مش نافذة)، فبتتقرا على الجدول
-    // كله. بنحسبها مرة واحدة ونخزنها بمفتاح rev+sig بدل ما تتحسب مع كل نداء بارد لنافذة جديدة.
-    let custObj = null;
-    const custKey = 'custmap';
-    try {
-        const ch = await reportCacheGet(env, custKey);
-        if (ch && ch.rev === revN && String(ch.sig) === sigN && ch.payload) custObj = JSON.parse(ch.payload);
-    } catch (e) { custObj = null; }
-    if (!custObj) {
-        const cust = await rows('SELECT customer, COUNT(*) AS n, COUNT(DISTINCT COALESCE(invoice_id,id)) AS inv, COALESCE(SUM(' + NUM_NET + '),0) AS total FROM sales WHERE customer IS NOT NULL AND customer <> "" AND qty > COALESCE(returned_qty,0) GROUP BY customer');
-        custObj = {};
-        for (const r of cust) custObj[r.customer] = { n: r.n, invoices: r.inv, total: r.total };
-        try { await reportCachePut(env, custKey, revN, sigN, JSON.stringify(custObj)); } catch (e) { }
-    }
+    // (Dec 12) خريطة العملاء اتشالت من هنا خلاص: كانت 914 كيلو في كل نداء داشبورد لشاشة
+    // مش مفتوحة. بقت على /api/customer-map، والعميل بيطلبها لما يفتح شاشة العملاء بس.
     return {
         day: { sales: d.net || 0, services: sv.s || 0, income: (d.net || 0) + (sv.s || 0), payments: pay.total || 0, supplierPaid: sup.s || 0, invoices: d.inv || 0, rows: d.rows || 0 },
         pay: { cash: pay.cash || 0, vodafone: pay.vodafone || 0, ip: pay.ip || 0, other: pay.other || 0, total: pay.total || 0 },
-        cust: custObj,
     };
 }
             if (path === '/api/screen-nums' && req.method === 'GET') {
