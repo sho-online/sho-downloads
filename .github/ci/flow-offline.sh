@@ -68,7 +68,18 @@ echo "--- eval (stderr shown) ---"
 EXPR='document.title' node /tmp/cdp/eval.mjs; echo "eval exit=$?"
 
 echo "== 2. read the device code from the app's own screen"
+# plan B (parent, Dec 12): the WebView also exposes its text to the accessibility tree,
+# so try uiautomator first - it needs no devtools socket at all
 DEV=""
+for i in 1 2 3; do
+  adb shell uiautomator dump /sdcard/ui-code.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/ui-code.xml /tmp/ui-code.xml >/dev/null 2>&1 || true
+  DEV=$(grep -o 'SHO-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}' /tmp/ui-code.xml 2>/dev/null | head -1)
+  echo "uiautomator attempt $i: device code=[$DEV] text nodes=$(grep -o 'text="[^"]*"' /tmp/ui-code.xml 2>/dev/null | wc -l)"
+  [ -n "$DEV" ] && break
+  sleep 15
+done
+if [ -z "$DEV" ]; then
 for i in $(seq 1 20); do
   S=$(sock)
   echo "attempt $i: devtools socket=[$S]"
@@ -83,6 +94,7 @@ for i in $(seq 1 20); do
   fi
   sleep 15
 done
+fi
 adb exec-out screencap -p > shot-activation.png || true
 adb logcat -d > logcat-activation.txt || true
 if [ -n "$DEV" ]; then pass "the app shows its device code $DEV"; else fail "the app never showed a device code"; exit 1; fi
