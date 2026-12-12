@@ -7172,7 +7172,9 @@ async function gzipJSON(req, res) {
 }
 export default {
     fetch: async (req, env) => {
-        const res = await gzipJSON(req, await handler.fetch(req, env));
+        // (Dec 12) شيلنا ضغط JSON من هنا: miniflare وكلاودفلير بيضغطوا الرد بنفسهم،
+        // وضغطنا معاهم كان بيعمل طبقتين والعميل بيفك واحدة فيشوف بايتات بدل JSON.
+        const res = await handler.fetch(req, env);
         // (Dec 12) أي كتابة ناجحة بترفع عدّاد التغييرات، والتطبيق بيسأل عليه بدل ما يسحب المحل كله.
         try {
             const m = req.method;
