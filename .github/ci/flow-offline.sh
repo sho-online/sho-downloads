@@ -57,6 +57,16 @@ sleep 3
 adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 sleep 60
 
+echo "== 2a. preflight: can we talk to the WebView at all?"
+node -v || true
+FIRST=$(sock)
+echo "first socket: [$FIRST]"
+adb forward --remove tcp:9222 >/dev/null 2>&1 || true
+adb forward tcp:9222 localabstract:"$FIRST" && echo "forward ok" || echo "forward failed"
+echo "--- /json ---"; curl -s --max-time 10 http://127.0.0.1:9222/json | head -c 500; echo
+echo "--- eval (stderr shown) ---"
+EXPR='document.title' node /tmp/cdp/eval.mjs; echo "eval exit=$?"
+
 echo "== 2. read the device code from the app's own screen"
 DEV=""
 for i in $(seq 1 20); do
