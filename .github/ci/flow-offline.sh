@@ -24,13 +24,20 @@ adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 |
 echo "== 2. read the device code from the app's own screen"
 DEV=""
 for i in $(seq 1 24); do
+  S=$(sock)
+  echo "attempt $i: devtools socket=[$S]"
   if forward; then
     T=$(page_text)
+    echo "attempt $i: page text length=${#T} first=[$(printf '%s' "$T" | head -c 120 | tr '\n' ' ')]"
     DEV=$(printf '%s' "$T" | grep -o 'SHO-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}' | head -1)
     [ -n "$DEV" ] && break
+  else
+    echo "attempt $i: no devtools socket yet"
   fi
   sleep 5
 done
+adb exec-out screencap -p > shot-activation.png || true
+adb logcat -d > logcat-activation.txt || true
 if [ -n "$DEV" ]; then pass "the app shows its device code $DEV"; else fail "the app never showed a device code"; exit 1; fi
 
 echo "== 3. the licence panel issues a real activation code for that device"
