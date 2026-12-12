@@ -1390,7 +1390,13 @@ async function handleRequest(req, res) {
       // Also pass each Set-Cookie as its own header line (an array keeps them separate).
       const setCookies = wres.headers.getSetCookie ? wres.headers.getSetCookie() : [];
       if (setCookies.length) out['set-cookie'] = setCookies.map(c => c.replace(/;\s*Secure/gi, ''));
-      const _buf = Buffer.from(await wres.arrayBuffer());
+      let _buf = Buffer.from(await wres.arrayBuffer());
+      // (Dec 12) miniflare بيرجّع جسم مضغوط ومبيحطّش content-encoding، بيحطّ mf-content-encoding بس.
+      // يعني أي عميل (fetch/curl/المتصفح) كان بياخد بايتات مضغوطة على إنها JSON. نفكّها هنا.
+      if (out['mf-content-encoding'] && _buf.length > 2 && _buf[0] === 0x1f && _buf[1] === 0x8b) {
+        try { _buf = zlib.gunzipSync(_buf); } catch (e) { }
+      }
+      delete out['mf-content-encoding'];
       // (Dec 12) ردود الـAPI كانت بتتبعت من غير ضغط: bootstrap عند 100 ألف فاتورة 7 ميجا.
       // نفس الجسم، مضغوط على السلك.
       const _ae = String(req.headers['accept-encoding'] || '');
