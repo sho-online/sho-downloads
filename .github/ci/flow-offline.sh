@@ -11,8 +11,22 @@ PHONE=${PHONE:-01000000777}
 SERIAL=${SERIAL:?}
 JAR=/tmp/lic.jar
 
-sock() { adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | head -1 | tr -d '\r'; }
-forward() { adb forward --remove tcp:9222 >/dev/null 2>&1 || true; local s; s=$(sock); [ -z "$s" ] && return 1; adb forward tcp:9222 localabstract:"$s" >/dev/null 2>&1; }
+# after several restarts the device keeps sockets from dead WebViews around, so try every one
+# until a socket actually answers with a page
+socks() { adb shell cat /proc/net/unix 2>/dev/null | grep -o 'webview_devtools_remote_[0-9]*' | tr -d '\r' | sort -u; }
+sock() { socks | head -1; }
+forward() {
+  adb forward --remove tcp:9222 >/dev/null 2>&1 || true
+  local s
+  for s in $(socks); do
+    adb forward --remove tcp:9222 >/dev/null 2>&1 || true
+    adb forward tcp:9222 localabstract:"$s" >/dev/null 2>&1 || continue
+    local probe
+    probe=$(EXPR='document.body ? 1 : 0' node /tmp/cdp/eval.mjs 2>/dev/null || true)
+    case "$probe" in ''|NO_PAGE|TIMEOUT) continue;; *) echo "using socket $s"; return 0;; esac
+  done
+  return 1
+}
 page_text() { EXPR='document.body.innerText' node /tmp/cdp/eval.mjs 2>/dev/null || true; }
 ev() { EXPR="$1" node /tmp/cdp/eval.mjs 2>/dev/null || true; }
 
