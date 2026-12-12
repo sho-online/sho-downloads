@@ -1,0 +1,48 @@
+name: Sho Android scale measurement (test build)
+on:
+  workflow_dispatch:
+    inputs:
+      apks:
+        description: 'Comma-separated APK file names under ci/measure on this branch'
+        default: 'Sho-Android-measure-10000.apk'
+permissions:
+  contents: read
+jobs:
+  measure:
+    name: Measure the app on a device
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install each build, seed, and read the timing markers
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: false
+          emulator-boot-timeout: 900
+          script: |
+            for f in $(echo "${{ inputs.apks }}" | tr ',' ' '); do
+              echo "=== $f"
+              adb install -r "ci/measure/$f"
+              adb logcat -c || true
+              adb shell am start -n com.sho.accounts/com.sho.app.MainActivity
+              for i in $(seq 1 120); do
+                sleep 5
+                if adb logcat -d | grep -q 'rows-done'; then break; fi
+              done
+              adb logcat -d | grep -E 'SHO-T' | sed 's/^.*SHO-T/SHO-T/' | tee "proof-$f.txt" || true
+              adb exec-out screencap -p > "shot-$f.png" || true
+              adb uninstall com.sho.accounts >/dev/null 2>&1 || true
+            done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-scale-proof
+          path: |
+            proof-*.txt
+            shot-*.png
