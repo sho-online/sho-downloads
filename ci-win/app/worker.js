@@ -401,9 +401,11 @@ async function sqlReportRows(env, kind, from, to, offset, limit) {
     const rows = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results || []; } catch (e) { return []; } };
     if (kind === 'sales-all') {
         const NET = 'total - COALESCE((SELECT SUM(r.amount) FROM sale_refunds r WHERE r.sale_id = sales.id), 0)';
-        const agg = await one('SELECT COUNT(*) AS n, COALESCE(SUM(' + NET + '), 0) AS t FROM sales WHERE ts >= ? AND ts < ?', from, to);
+        // (Dec 12) العدّاد المعروض لازم يكون عدد فواتير مختلفة، مش عدد صفوف بنود:
+        // صف واحد لكل بند، والعميل بيقرا «350 عملية» على إنها 350 بيعة.
+        const agg = await one('SELECT COUNT(*) AS n, COUNT(DISTINCT COALESCE(invoice_id, id)) AS inv, COALESCE(SUM(' + NET + '), 0) AS t FROM sales WHERE ts >= ? AND ts < ?', from, to);
         const list = await rows('SELECT name, qty, returned_qty, customer, method, ts, ' + NET + ' AS net FROM sales WHERE ts >= ? AND ts < ? ORDER BY ts DESC LIMIT ? OFFSET ?', from, to, limit, offset);
-        return { kind, total: agg.n || 0, totalAmount: agg.t || 0, offset, limit,
+        return { kind, total: agg.n || 0, invoices: agg.inv || 0, totalAmount: agg.t || 0, offset, limit,
             rows: list.map(r => ({ name: r.name, qty: r.qty, returnedQty: r.returned_qty, customer: r.customer, credit: r.method === 'credit', ts: r.ts, amount: r.net })) };
     }
     return { kind, error: 'unknown' };
@@ -6806,7 +6808,7 @@ const handlerCore = {
 // (Dec 12) أرقام اليوم وكل عميل وتحصيل المدفوعات: بتتحسب في SQL بدل بناء حالة المحل
 // كاملة (1.1 ثانية عند 100 ألف فاتورة). نفس تعريفات الموديل بالحرف.
 const NUM_NET = "(qty - COALESCE(returned_qty,0)) * price - CAST(ROUND(COALESCE(inv_disc,0) * ((qty - COALESCE(returned_qty,0)) * 1.0 / CASE WHEN qty > 0 THEN qty ELSE 1 END)) AS INTEGER) + (CASE WHEN tax_incl = 1 THEN 0 ELSE CAST(ROUND(COALESCE(tax,0) * ((qty - COALESCE(returned_qty,0)) * 1.0 / CASE WHEN qty > 0 THEN qty ELSE 1 END)) AS INTEGER) END)";
-async function sqlScreenNums(env, from, to) {
+async function sqlScreenNums(env, from, to, revN, sigN) {
     const one = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).first()) || {}; } catch (e) { return {}; } };
     const rows = async (sql, ...b) => { try { return (await env.DB.prepare(sql).bind(...b).all()).results || []; } catch (e) { return []; } };
     const LIVE = "WHERE ts >= ? AND ts < ? AND qty > COALESCE(returned_qty,0)";
@@ -6814,9 +6816,20 @@ async function sqlScreenNums(env, from, to) {
     const sv = await one('SELECT COALESCE(SUM(price),0) AS s FROM services WHERE ts >= ? AND ts < ?', from, to);
     const pay = await one("SELECT COALESCE(SUM(CASE WHEN COALESCE(wallet,'cash')='cash' THEN amount ELSE 0 END),0) AS cash, COALESCE(SUM(CASE WHEN wallet='vodafone' THEN amount ELSE 0 END),0) AS vodafone, COALESCE(SUM(CASE WHEN wallet='ip' THEN amount ELSE 0 END),0) AS ip, COALESCE(SUM(CASE WHEN COALESCE(wallet,'cash') NOT IN ('cash','vodafone','ip') THEN amount ELSE 0 END),0) AS other, COALESCE(SUM(amount),0) AS total FROM payments WHERE ts >= ? AND ts < ? AND amount > 0", from, to);
     const sup = await one('SELECT COALESCE(SUM(amount),0) AS s FROM supplier_payments WHERE ts >= ? AND ts < ?', from, to);
-    const cust = await rows('SELECT customer, COUNT(*) AS n, COUNT(DISTINCT COALESCE(invoice_id,id)) AS inv, COALESCE(SUM(' + NUM_NET + '),0) AS total FROM sales WHERE customer IS NOT NULL AND customer <> "" AND qty > COALESCE(returned_qty,0) GROUP BY customer');
-    const custObj = {};
-    for (const r of cust) custObj[r.customer] = { n: r.n, invoices: r.inv, total: r.total };
+    // (Dec 12) خريطة العملاء دي عمرية (شاشة العملاء بتعرض كل الفواتير مش نافذة)، فبتتقرا على الجدول
+    // كله. بنحسبها مرة واحدة ونخزنها بمفتاح rev+sig بدل ما تتحسب مع كل نداء بارد لنافذة جديدة.
+    let custObj = null;
+    const custKey = 'custmap';
+    try {
+        const ch = await reportCacheGet(env, custKey);
+        if (ch && ch.rev === revN && String(ch.sig) === sigN && ch.payload) custObj = JSON.parse(ch.payload);
+    } catch (e) { custObj = null; }
+    if (!custObj) {
+        const cust = await rows('SELECT customer, COUNT(*) AS n, COUNT(DISTINCT COALESCE(invoice_id,id)) AS inv, COALESCE(SUM(' + NUM_NET + '),0) AS total FROM sales WHERE customer IS NOT NULL AND customer <> "" AND qty > COALESCE(returned_qty,0) GROUP BY customer');
+        custObj = {};
+        for (const r of cust) custObj[r.customer] = { n: r.n, invoices: r.inv, total: r.total };
+        try { await reportCachePut(env, custKey, revN, sigN, JSON.stringify(custObj)); } catch (e) { }
+    }
     return {
         day: { sales: d.net || 0, services: sv.s || 0, income: (d.net || 0) + (sv.s || 0), payments: pay.total || 0, supplierPaid: sup.s || 0, invoices: d.inv || 0, rows: d.rows || 0 },
         pay: { cash: pay.cash || 0, vodafone: pay.vodafone || 0, ip: pay.ip || 0, other: pay.other || 0, total: pay.total || 0 },
@@ -6872,7 +6885,7 @@ async function sqlScreenNums(env, from, to) {
                     if (Model.saleNetQty(s) > 0) { c.n += 1; c.total += Model.saleNetTotal(s); c.inv.add(s.invoiceId || s.id); }
                 }
                 const useModel = url.searchParams.get('model') === '1';
-                const sq = useModel ? null : await sqlScreenNums(env, from, to);
+                const sq = useModel ? null : await sqlScreenNums(env, from, to, revN, sigN);
                 const body = JSON.stringify({ ok: true, from, to,
                     cash: { main: bx.main, wallets: bx.wallets, grand: bx.grand, own: bx.own,
                             cashBalance: led.cashBalance, vodafoneBalance: led.vodafoneBalance,
