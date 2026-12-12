@@ -45,7 +45,7 @@ jobs:
           const id = 1;
           ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true, awaitPromise: true } }));
           const out = await new Promise((resolve) => {
-            const t = setTimeout(() => resolve('TIMEOUT'), 90000);
+            const t = setTimeout(() => resolve('TIMEOUT'), Number(process.env.CDP_TIMEOUT || 90000));
             ws.on('message', (m) => { const d = JSON.parse(m.toString()); if (d.id === id) { clearTimeout(t); const r = d.result && d.result.result; resolve(JSON.stringify(r ? (r.value !== undefined ? r.value : r.description) : d)); } });
           });
           console.log(typeof out === 'string' ? out : JSON.stringify(out));
