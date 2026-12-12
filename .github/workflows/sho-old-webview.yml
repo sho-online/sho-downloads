@@ -8,13 +8,19 @@ on:
       api_level:
         description: 'Emulator API level'
         default: '30'
+      target:
+        description: 'System image target (aosp_atd is the lightest)'
+        default: 'aosp_atd'
+      arch:
+        description: 'Emulator arch'
+        default: 'x86_64'
 permissions:
   contents: read
 jobs:
   old-webview:
     name: Install and open on an old WebView
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       ANDROID_I_WANT_MY_TCG: 'yes'
     steps:
@@ -29,23 +35,27 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.api_level }}
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
+          target: ${{ inputs.target }}
+          arch: ${{ inputs.arch }}
           disable-animations: false
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off -memory 3072 -cores 2 -no-metrics -wipe-data
           script: |
-            adb install -r offline.apk
+            set -x
+            adb devices
+            adb shell getprop ro.build.version.sdk
+            adb shell getprop ro.build.version.release
+            echo "--- push and install without streaming ---"
+            adb push offline.apk /data/local/tmp/offline.apk
+            adb shell pm install -r -t /data/local/tmp/offline.apk || adb shell pm install -r /data/local/tmp/offline.apk
+            sleep 5
             adb shell am start -n com.sho.accounts/com.sho.app.MainActivity
-            sleep 70
+            sleep 75
             adb shell dumpsys activity activities > activities.txt || true
             adb exec-out screencap -p > android-old.png || true
             adb logcat -d > logcat.txt || true
-            echo "--- top activity ---"
             grep -iE 'mResumedActivity' activities.txt | head -3 || true
-            echo "--- app console lines ---"
-            grep -iE 'chromium|console|SHO|worker' logcat.txt | tail -40 || true
+            grep -iE 'chromium|console|SHO' logcat.txt | tail -30 || true
       - uses: actions/upload-artifact@v7
         if: always()
         with:
