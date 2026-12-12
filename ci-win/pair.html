@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="google" content="notranslate"><meta name="robots" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>الربط من الموبايل — شو</title>
+<style>
+  :root { --bg:#0a1c17; --card:#12261f; --line:#1e4d3a; --ink:#e8f5ee; --dim:#9fc7b4; --acc:#2ee6a8; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--ink);
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif; }
+  body { padding: 22px; }
+  body.embed { padding: 0; background: transparent; }
+  .card { background: var(--card); border:1px solid var(--line); border-radius:16px; padding:22px 24px; max-width: 760px; margin: 0 auto; }
+  body.embed .card { border-radius:14px; max-width:none; margin:0; }
+  h1 { font-size: 21px; margin: 0 0 6px; font-weight: 700; }
+  .sub { color: var(--dim); font-size: 13px; line-height: 1.9; margin: 0 0 18px; }
+  .grid { display:flex; gap:22px; align-items:flex-start; flex-wrap:wrap; }
+  .left { flex:1 1 300px; min-width: 280px; }
+  .right { flex:0 0 auto; }
+  #qr { background:#fff; border-radius:12px; padding:10px; width: 208px; height: 208px; display:flex; align-items:center; justify-content:center; }
+  #qr svg { width: 188px; height: 188px; display:block; }
+  .digits { display:flex; gap:8px; direction:ltr; margin: 4px 0 12px; }
+  .digits b { width:44px; height:56px; border:1px solid var(--line); background:#0d1f1a; border-radius:10px;
+    display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:700; color:#fff; }
+  .cap { color: var(--dim); font-size:12px; margin: 0 0 6px; }
+  .meta { display:flex; gap:10px; align-items:center; flex-wrap:wrap; color:var(--dim); font-size:12.5px; margin-top:6px; }
+  .chip { border:1px solid var(--line); border-radius:999px; padding:4px 10px; color:#d6f3e6; display:inline-flex; gap:6px; align-items:center; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--acc); display:inline-block; }
+  .btns { display:flex; gap:10px; margin-top:16px; flex-wrap:wrap; }
+  button { font-family:inherit; font-size:14px; border-radius:10px; padding:9px 18px; border:1px solid var(--line);
+    background:#16352b; color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--acc); color:#05261c; border-color:var(--acc); font-weight:700; }
+  button.ghost { background:transparent; }
+  button.sm { padding:5px 12px; font-size:12.5px; border-radius:8px; }
+  button.danger { background:#3b1518; border-color:#5c1f24; color:#fca5a5; }
+  .count { font-size:13px; color:#d6f3e6; margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+  .count b { color:#fff; }
+  table { width:100%; border-collapse:collapse; font-size:13px; margin-top:10px; }
+  td, th { padding:8px 4px; border-bottom:1px solid var(--line); text-align:right; }
+  th { color:var(--dim); font-weight:600; font-size:12px; }
+  .tag { font-size:11.5px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--dim); }
+  .tag.ok { color:#05261c; background:var(--acc); border-color:var(--acc); font-weight:700; }
+  .msg { margin-top:12px; font-size:13px; padding:9px 12px; border-radius:9px; display:none; }
+  .msg.err { display:block; background:#3b1518; color:#fca5a5; }
+  .msg.ok { display:block; background:#123f2e; color:#6ee7b7; }
+  .empty { color:var(--dim); font-size:13px; margin-top:10px; }
+  .foot { color:#5f8c7a; font-size:11.5px; margin-top:14px; text-align:center; }
+</style>
+</head>
+<body>
+<div class="card" id="card">
+  <h1>الربط من الموبايل</h1>
+  <p class="sub">افتح شو على الموبايل وامسح الكود — الموبايل لازم يكون على نفس الواي فاي اللي عليه الجهاز ده.</p>
+  <div class="msg" id="netmsg"></div>
+  <div class="grid">
+    <div class="right"><div id="qr"></div></div>
+    <div class="left">
+      <p class="cap">الكود اليدوي (لو الكاميرا مش شغالة)</p>
+      <div class="digits" id="digits"></div>
+      <div class="meta">
+        <span class="chip"><span class="dot"></span><span id="timer">الكود صالح ١٠:٠٠</span></span>
+        <span id="where"></span>
+      </div>
+      <div class="btns">
+        <button class="primary" onclick="newCode()">كود جديد</button>
+        <button class="ghost" onclick="closeIt()">إلغاء</button>
+      </div>
+    </div>
+  </div>
+  <div class="count" id="count">…</div>
+  <div id="list"></div>
+  <div class="msg" id="msg"></div>
+  <div class="foot" id="foot"></div>
+</div>
+<script src="/__gate/qrcode.js"></script>
+<script>
+const EMBED = new URLSearchParams(location.search).get('embed') === '1';
+if (EMBED) document.body.classList.add('embed');
+const $ = s => document.querySelector(s);
+const AR = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]);
+let info = null, tick = null, busy = false;
+
+function say(text, kind) {
+  const m = $('#msg');
+  m.className = 'msg' + (kind ? ' ' + kind : '');
+  m.textContent = text || '';
+}
+function payload(c) {
+  const h = info.host || location.hostname, p = info.port || location.port;
+  return 'sho://pair?v=1&h=' + h + '&p=' + p + '&c=' + c + '&n=' + encodeURIComponent(info.ssid || '');
+}
+function drawQr(c) {
+  const box = $('#qr');
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(payload(c));
+    qr.make();
+    box.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 0, scalable: true });
+  } catch (e) {
+    box.innerHTML = '<div style="color:#333;font-size:12px;text-align:center;padding:8px">الكود بيتكتب يدوي</div>';
+  }
+}
+function drawDigits(c) {
+  $('#digits').innerHTML = String(c).split('').map(d => '<b>' + AR(d) + '</b>').join('');
+}
+function drawTimer(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  $('#timer').textContent = sec > 0 ? 'الكود صالح ' + AR(m) + ':' + AR(String(s).padStart(2, '0')) : 'الكود انتهى — اضغط كود جديد';
+}
+function drawCount() {
+  $('#count').innerHTML = 'مربوط <b>' + AR(info.approved) + '</b> من <b>' + AR(info.limit) + '</b>';
+}
+function drawWhere() {
+  const host = (info.host || location.hostname) + ':' + (info.port || location.port);
+  $('#where').innerHTML = '<span>العنوان: <span style="direction:ltr;display:inline-block">' + host + '</span></span>' +
+    (info.ssid ? '<span> · الشبكة: ' + info.ssid + '</span>' : '');
+}
+function whenLabel(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), now = new Date();
+  const hm = AR(d.getHours() % 12 || 12) + ':' + AR(String(d.getMinutes()).padStart(2, '0')) + (d.getHours() < 12 ? ' ص' : ' م');
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  if (sameDay) return 'النهارده ' + hm;
+  const day = AR(d.getDate()) + ' ' + d.toLocaleDateString('ar-EG', { month: 'long' });
+  return day + ' ' + hm;
+}
+function drawList() {
+  const devs = info.devices || [];
+  if (!devs.length) { $('#list').innerHTML = '<div class="empty">مفيش أجهزة مربوطة لسه.</div>'; return; }
+  const rows = devs.map(d => {
+    const state = d.approved ? '<span class="tag ok">مربوط</span>' : d.rejected ? '<span class="tag">مرفوض</span>' : '<span class="tag">مستني موافقتك</span>';
+    const act = d.approved
+      ? '<button class="danger sm" data-remove="' + d.id + '">امسح</button>'
+      : '<button class="primary sm" data-approve="' + d.id + '">وافق</button> <button class="ghost sm" data-reject="' + d.id + '">ارفض</button>';
+    const when = d.approved && d.linkedAt ? '<div class="cap" style="margin:2px 0 0">اتربط ' + whenLabel(d.linkedAt) + '</div>' : '';
+    return '<tr><td>' + (d.name || 'موبايل') + when + '</td><td>' + state + '</td><td>' + act + '</td></tr>';
+  }).join('');
+  $('#list').innerHTML = '<table><tr><th>الجهاز</th><th>الحالة</th><th></th></tr>' + rows + '</table>';
+}
+let netChecked = false;
+async function netCheck() {
+  const m = $('#netmsg');
+  if (!m) return;
+  try {
+    const j = await (await fetch('/__gate/api/net/status', { cache: 'no-store' })).json();
+    if (!j.lan) {
+      m.className = 'msg err';
+      m.textContent = 'البرنامج مش مستعد يستقبل اتصال من الشبكة. اقفل البرنامج وافتحه تاني.';
+      return;
+    }
+    if (j.rules === false) {
+      m.className = 'msg err';
+      m.innerHTML = 'ويندوز قافل الاتصال من الموبايل. <button class="primary sm" id="netopen" type="button">افتح الشبكة</button>';
+      const b = $('#netopen');
+      if (b) b.onclick = async () => {
+        m.className = 'msg ok';
+        m.textContent = 'وافق على رسالة الصلاحيات اللي ظهرت، وبعد ثواني الرسالة دي هتختفي لوحدها.';
+        try { await fetch('/__gate/api/net/open', { method: 'POST' }); } catch (e) { }
+        setTimeout(netCheck, 6000);
+        setTimeout(netCheck, 12000);
+      };
+      return;
+    }
+    m.className = 'msg';
+    m.textContent = '';
+  } catch (e) { }
+}
+
+async function refresh() {
+  try {
+    const r = await fetch('/__gate/api/link/info', { cache: 'no-store' });
+    const j = await r.json();
+    if (!j.ok) throw new Error('bad');
+    const first = !info || info.code !== j.code;
+    info = j;
+    if (first) { drawDigits(j.code); drawQr(j.code); }
+    if (!netChecked) { netChecked = true; netCheck(); }
+    drawTimer(j.expiresIn); drawCount(); drawWhere(); drawList();
+    if (j.limitReached && j.devices.some(d => !d.approved && !d.rejected)) {
+      say('وصلت للحد الأقصى لعدد الأجهزة المربوطة. ازود الرقم من إعدادات الربط أو امسح جهاز من القائمة.', 'err');
+    }
+  } catch (e) {
+    say('مش قادر أوصل للجهاز الأساسي. اقفل الصفحة وافتحها تاني.', 'err');
+  }
+}
+async function post(path, body) {
+  if (busy) return null;
+  busy = true;
+  try {
+    const r = await fetch('/__gate/api/link/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) say(j.error || 'حصلت مشكلة، جرب تاني.', 'err');
+    else if (path === 'approve') say('الجهاز اتفعّل، الموبايل هيفتح لوحده.', 'ok');
+    else if (path === 'remove') say('الجهاز اتشال ومابقاش يقدر يفتح البرنامج.', 'ok');
+    else if (path === 'reject') say('الطلب اترفض.', 'ok');
+    return j;
+  } finally {
+    busy = false;
+  }
+}
+async function newCode() {
+  const j = await post('code');
+  if (j && j.ok) { say(''); await refresh(); }
+}
+function closeIt() {
+  if (EMBED) { window.parent.postMessage({ sho: 'pair-close' }, '*'); return; }
+  location.href = '/';
+}
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('button');
+  if (!t) return;
+  if (t.dataset.approve) { await post('approve', { id: t.dataset.approve }); await refresh(); }
+  if (t.dataset.reject) { await post('reject', { id: t.dataset.reject }); await refresh(); }
+  if (t.dataset.remove) { await post('remove', { id: t.dataset.remove }); await refresh(); }
+});
+function postHeight() {
+  if (!EMBED) return;
+  try { window.parent.postMessage({ sho: 'pair-height', h: Math.ceil(document.body.scrollHeight) }, '*'); } catch (e) { }
+}
+refresh().then(postHeight);
+setInterval(() => { refresh().then(postHeight); }, 3000);
+</script>
+</body>
+</html>
