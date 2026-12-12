@@ -6490,7 +6490,7 @@ async function verifyLicToken(req, env) {
     return { ok: true, payload };
 }
 const LIC_BLOCK_MSG = '\u0627\u0644\u062c\u0647\u0627\u0632 \u062f\u0647 \u0645\u0634 \u0645\u0641\u0639\u0651\u0644\u060c \u0627\u0628\u0639\u062a \u0627\u0644\u0643\u0648\u062f \u062f\u0647 \u0644\u0644\u0645\u0627\u0644\u0643.';
-const handler = {
+const handlerCore = {
     async fetch(req, env) {
         __testNow = (env.TEST_CLOCK === '1' && req.headers.get('x-test-now')) ? Number(req.headers.get('x-test-now')) : 0;
         const url = new URL(req.url);
@@ -7172,12 +7172,12 @@ async function gzipJSON(req, res) {
         return new Response(stream, { status: res.status, statusText: res.statusText, headers: h });
     } catch (e) { return res; }
 }
-export default {
+// (Dec 12) شيلنا ضغط JSON من هنا: miniflare وكلاودفلير بيضغطوا الرد بنفسهم،
+// وضغطنا معاهم كان بيعمل طبقتين والعميل بيفك واحدة فيشوف بايتات بدل JSON.
+// (Dec 12) أي كتابة ناجحة بترفع عدّاد التغييرات، والتطبيق بيسأل عليه بدل ما يسحب المحل كله.
+const handlerWithRev = {
     fetch: async (req, env) => {
-        // (Dec 12) شيلنا ضغط JSON من هنا: miniflare وكلاودفلير بيضغطوا الرد بنفسهم،
-        // وضغطنا معاهم كان بيعمل طبقتين والعميل بيفك واحدة فيشوف بايتات بدل JSON.
-        const res = await handler.fetch(req, env);
-        // (Dec 12) أي كتابة ناجحة بترفع عدّاد التغييرات، والتطبيق بيسأل عليه بدل ما يسحب المحل كله.
+        const res = await handlerCore.fetch(req, env);
         try {
             const m = req.method;
             const pth = new URL(req.url).pathname;
@@ -7185,6 +7185,8 @@ export default {
                 await env.DB.prepare("INSERT INTO settings(key, value) VALUES('rev', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(String(Date.now())).run();
             }
         } catch (e) { }
-        return withSec(res);
-    }
+        return res;
+    },
 };
+const handler = handlerWithRev;
+export default { fetch: async (req, env) => withSec(await handler.fetch(req, env)) };
