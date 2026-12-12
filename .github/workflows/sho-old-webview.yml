@@ -1,0 +1,55 @@
+name: Sho old WebView check
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: 'Offline APK under test (full URL)'
+        required: true
+      api_level:
+        description: 'Emulator API level'
+        default: '30'
+permissions:
+  contents: read
+jobs:
+  old-webview:
+    name: Install and open on an old WebView
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch the APK
+        run: |
+          set -e
+          curl -sSL -o offline.apk "${{ inputs.apk_url }}"
+          ls -l offline.apk
+          test "$(stat -c%s offline.apk)" -gt 1000000
+      - name: Install, launch, capture the screen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: |
+            adb install -r offline.apk
+            adb shell am start -n com.sho.accounts/com.sho.app.MainActivity
+            sleep 70
+            adb shell dumpsys activity activities > activities.txt || true
+            adb exec-out screencap -p > android-old.png || true
+            adb logcat -d > logcat.txt || true
+            echo "--- top activity ---"
+            grep -iE 'mResumedActivity' activities.txt | head -3 || true
+            echo "--- app console lines ---"
+            grep -iE 'chromium|console|SHO|worker' logcat.txt | tail -40 || true
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: old-webview-proof
+          path: |
+            android-old.png
+            activities.txt
+            logcat.txt
