@@ -1,0 +1,74 @@
+name: sho-win-exe-timing
+on:
+  push:
+    branches: [ ci-win-timing ]
+  workflow_dispatch:
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: deps
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install chromium
+      - name: download and silently install the packaged build
+        shell: pwsh
+        run: |
+          $u = 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final46.exe'
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing
+          "installer bytes: $((Get-Item $out).Length)"
+          $p = Start-Process -FilePath $out -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(600000)) { Write-Warning 'installer timeout'; Stop-Process -Id $p.Id -Force }
+          else { "installer exit: $($p.ExitCode)" }
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          if (-not (Test-Path $root)) { Write-Error "install dir missing: $root"; exit 1 }
+          Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.FullName)" }
+      - name: seed his size into the packaged build and time the first number
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $dir = Get-ChildItem $root -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          $app = Join-Path $dir.FullName 'Sho'
+          if (-not (Test-Path (Join-Path $app 'host.mjs'))) {
+            $h = Get-ChildItem $dir.FullName -Recurse -Filter host.mjs | Select-Object -First 1
+            if ($h) { $app = $h.DirectoryName }
+          }
+          "app dir: $app"
+          if (-not (Test-Path (Join-Path $app 'host.mjs'))) { Write-Error "host.mjs not found under $($dir.FullName)"; exit 1 }
+          Copy-Item ci-win/exe-seed.mjs $app -Force
+          Copy-Item ci-win/cfg.good.json $app -Force
+          Copy-Item ci-win/open.py $app -Force
+          Push-Location $app
+          $env:SEED_PRODUCTS = '4000'
+          $env:SEED_CUSTOMERS = '20000'
+          $env:SEED_SALES = '5000'
+          $env:KEEP_HOST = '1'
+          $env:PYTHONIOENCODING = 'utf-8'
+          Start-Process -FilePath node -ArgumentList 'exe-seed.mjs','5000' -RedirectStandardOutput seed.out.log -RedirectStandardError seed.err.log -NoNewWindow
+          $ok = $false
+          for ($i = 0; $i -lt 150; $i++) {
+            Start-Sleep -Seconds 2
+            if ((Test-Path seed.out.log) -and (Select-String -Path seed.out.log -Pattern 'HOSTUP' -Quiet)) { $ok = $true; break }
+          }
+          Get-Content seed.out.log -Tail 30
+          if (-not $ok) { Get-Content seed.err.log -Tail 40; Pop-Location; exit 1 }
+          python open.py
+          Pop-Location
+      - name: dump logs
+        if: always()
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $dir = Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          if ($dir) {
+            $app = Join-Path $dir.FullName 'Sho'
+            if (Test-Path (Join-Path $app 'seed.out.log')) { "--- seed.out ---"; Get-Content (Join-Path $app 'seed.out.log') -Tail 40 }
+            if (Test-Path (Join-Path $app 'seed.err.log')) { "--- seed.err ---"; Get-Content (Join-Path $app 'seed.err.log') -Tail 40 }
+          }
