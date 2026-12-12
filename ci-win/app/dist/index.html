@@ -9926,7 +9926,7 @@ function fetchServerReport(from, to) {
 }
 // (Dec 12) تقارير الصفوف بتيجي من السيرفر صفحة صفحة: أول صفحة تفتح فورًا، والباقي بزرار
 // «هات المزيد» في آخر الشاشة، والتصدير بياخد النتيجة الكاملة من السيرفر مش الصفحة المعروضة.
-const REP_PAGE = { kind: null, from: null, to: null, rows: [], total: 0, amount: 0, loading: false };
+const REP_PAGE = { kind: null, from: null, to: null, rows: [], total: 0, invoices: 0, amount: 0, loading: false };
 function repPageReset(kind, from, to) {
     if (REP_PAGE.kind === kind && REP_PAGE.from === from && REP_PAGE.to === to) return;
     REP_PAGE.kind = kind; REP_PAGE.from = from; REP_PAGE.to = to; REP_PAGE.rows = []; REP_PAGE.total = 0; REP_PAGE.amount = 0; REP_PAGE.loading = false;
@@ -9937,7 +9937,7 @@ function repPageFetch(append) {
     const off = append ? REP_PAGE.rows.length : 0;
     fetch('/api/report-rows?kind=' + encodeURIComponent(REP_PAGE.kind) + '&from=' + encodeURIComponent(REP_PAGE.from) + '&to=' + encodeURIComponent(REP_PAGE.to) + '&offset=' + off + '&limit=500')
         .then(r => r.json())
-        .then(j => { if (j && j.ok) { REP_PAGE.rows = append ? REP_PAGE.rows.concat(j.rows || []) : (j.rows || []); REP_PAGE.total = j.total || 0; REP_PAGE.amount = j.totalAmount || 0; } })
+        .then(j => { if (j && j.ok) { REP_PAGE.rows = append ? REP_PAGE.rows.concat(j.rows || []) : (j.rows || []); REP_PAGE.total = j.total || 0; REP_PAGE.invoices = j.invoices || 0; REP_PAGE.amount = j.totalAmount || 0; } })
         .catch(() => { })
         .then(() => { REP_PAGE.loading = false; try { render(true); } catch (e) { } });
 }
@@ -10226,7 +10226,7 @@ function viewReportsInner() {
             if (!R0.rg) { body = rpHeadHTML(R0) + `<p class="hint">${R0.bad}</p>`; break; }
             repPageReset('sales-all', R0.rg.from, R0.rg.to);
             if (!REP_PAGE.rows.length && REP_PAGE.total === 0) { repPageFetch(false); body = rpHeadHTML(R0) + salesPendingHTML(); break; }
-            body = `<div class="total">إجمالي: <b>${fmt(REP_PAGE.amount)}</b> (${REP_PAGE.total} عملية)</div>` +
+            body = `<div class="total">إجمالي: <b>${fmt(REP_PAGE.amount)}</b> (${REP_PAGE.invoices || REP_PAGE.total} فاتورة)</div>` +
                 (REP_PAGE.rows.map(r => rowHTML(esc(r.name), `${r.qty} قطعة${r.returnedQty ? ` (اترجع ${r.returnedQty})` : ''} · ${esc(r.customer || '')} · ${r.credit ? 'آجل' : 'نقدي'} · ${dayLabel(r.ts)}`, fmt(r.amount))).join('') || '<p class="hint">مفيش مبيعات.</p>') +
                 (REP_PAGE.rows.length < REP_PAGE.total ? `<div class="btnrow" style="margin-top:10px"><button type="button" class="repbtn" data-action="rep-more">هات المزيد (${REP_PAGE.rows.length} من ${REP_PAGE.total})</button></div>` : '');
             break;
