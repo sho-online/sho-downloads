@@ -1,0 +1,47 @@
+name: emu
+on: [workflow_dispatch, push]
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 33]
+    steps:
+      - uses: actions/checkout@v4
+      - name: emulator run
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install -r 2-mushaf-juz1.apk
+            adb shell am start -n com.eslam.mushaf/.MainActivity
+            sleep 12
+            adb exec-out screencap -p > s1-${{ matrix.api }}.png
+            adb shell input swipe 250 1100 850 1100 350
+            sleep 3
+            adb exec-out screencap -p > s2-${{ matrix.api }}.png
+            adb shell am start -n com.eslam.mushaf/.MainActivity -e state "f=1"
+            sleep 4
+            adb exec-out screencap -p > s3-${{ matrix.api }}.png
+            adb shell am start -n com.eslam.mushaf/.MainActivity -e state "s=1"
+            sleep 4
+            adb exec-out screencap -p > s4-${{ matrix.api }}.png
+            adb logcat -d > log-${{ matrix.api }}.txt
+      - name: save
+        if: always()
+        run: |
+          mkdir -p screens
+          cp s*.png screens/ 2>/dev/null || true
+          cp log-*.txt screens/ 2>/dev/null || true
+          git config user.name ci
+          git config user.email ci@local
+          git add -A screens
+          git commit -m "ci api ${{ matrix.api }}" || true
+          git pull --rebase || true
+          git push || true
