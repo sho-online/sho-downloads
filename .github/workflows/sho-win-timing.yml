@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '22' }
+        with: { node-version: '20' }
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
       - name: deps
@@ -20,7 +20,7 @@ jobs:
           npm i miniflare@^4 qrcode-generator --no-audit --no-fund
           python -m pip install --quiet playwright
           python -m playwright install chromium
-      - name: seed 100k and start host
+      - name: seed 100k, start host, time the open
         working-directory: ci-win
         shell: pwsh
         run: |
@@ -33,10 +33,6 @@ jobs:
           }
           Get-Content host.out.log -Tail 40
           if (-not $ok) { Get-Content host.err.log -Tail 40; exit 1 }
-      - name: time the open in a real browser
-        working-directory: ci-win
-        shell: pwsh
-        run: |
           python open.py
       - name: dump host log
         if: always()
