@@ -57,6 +57,9 @@ jobs:
             adb shell dumpsys activity activities > activities.txt || true
             adb exec-out screencap -p > android-old.png || true
             adb logcat -d > logcat.txt || true
+            adb logcat -d -s SHOJS:I > shojs.txt || true
+            echo '--- SHOJS (page console via Java) ---'
+            cat shojs.txt | tail -40 || true
             grep -iE 'mResumedActivity' activities.txt | head -3 || true
             grep -iE 'chromium|console|SHO' logcat.txt | tail -30 || true
       - uses: actions/upload-artifact@v7
@@ -67,3 +70,4 @@ jobs:
             android-old.png
             activities.txt
             logcat.txt
+            shojs.txt
