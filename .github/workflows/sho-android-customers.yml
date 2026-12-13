@@ -1,0 +1,37 @@
+name: Sho Android customers screen
+on:
+  workflow_dispatch:
+    inputs:
+      apk:
+        description: 'APK under ci/measure on this branch'
+        default: 'Sho-Android-measure-100000.apk'
+permissions:
+  contents: read
+jobs:
+  customers:
+    name: Customers screen and credit-sale picker in the app WebView
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ANDROID_I_WANT_MY_TCG: 'yes'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, open the customers screen and the credit-sale picker
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: false
+          emulator-boot-timeout: 900
+          script: |
+            mkdir -p /tmp/cdp && cp .github/ci/eval.mjs /tmp/cdp/eval.mjs
+            APK="${{ inputs.apk }}" sh .github/ci/customers.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-customers
+          path: |
+            shot-*.png
+            proof-log.txt
