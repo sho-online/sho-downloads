@@ -7,7 +7,7 @@ name: sho-offline
 on:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -312,6 +312,20 @@ jobs:
   # after all of them, so no job can lose the file it is installing.
       # kept only now, after the numbers were read from the installed app, so nothing untested
       # sits in a public repository.
+      - name: publish the tested installer as a pre-release (test build, not the delivery build)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "offline-31.46-test-132fdb4"
+          $f = "installer/Sho-Offline-Setup-one.exe"
+          if (-not (Test-Path $f)) { Write-Error "no installer at $f"; exit 1 }
+          $md5 = (Get-FileHash $f -Algorithm MD5).Hash.ToLower()
+          $sz = (Get-Item $f).Length
+          "tested installer: bytes=$sz md5=$md5"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { gh release delete $tag --yes --cleanup-tag }
+          gh release create $tag $f --prerelease --title "Sho offline TEST build 132fdb4" --notes "Test build of v31.46 + 8 verified fixes + fixes-4. NOT the delivery build. md5 $md5, bytes $sz"
       - name: keep the tested installer
         uses: actions/upload-artifact@v4
         with:
