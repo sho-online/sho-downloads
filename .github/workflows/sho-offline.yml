@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sho-online/sho-source
-          ref: b7027e6c6d42bf0f8ed31400656bb8117fab1451
+          ref: 4bdd9ccd7030bc79974de73e226f74f91253e56a
           ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -226,7 +226,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sho-online/sho-source
-          ref: b7027e6c6d42bf0f8ed31400656bb8117fab1451
+          ref: 4bdd9ccd7030bc79974de73e226f74f91253e56a
           ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
           persist-credentials: false
       - name: fetch the installers the build job just made
