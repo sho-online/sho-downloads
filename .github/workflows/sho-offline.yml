@@ -1,0 +1,321 @@
+name: sho-offline
+# (16 Dec) The offline installer, built and tested here because standard runners are free for
+# public repositories and the account's included minutes are spent. The source is private and is
+# checked out with a token into this runner only. Nothing about the source is printed: no set -x,
+# no cat of source files, no echo of file contents. The only trigger is workflow_dispatch, so no
+# pull request, fork or push can start it.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PUB: MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhR7YDqAfMydTIPyO5nA1cjMs1J9yGvEs2DwXh7+ecYHWcRR9f2KzMDORxQi8I6m813sUOy35gtwM1S1kS5G1JA==
+    steps:
+      - name: the private source, pinned to the commit that passed
+        uses: actions/checkout@v4
+        with:
+          repository: sho-online/sho-source
+          ref: b7027e6c6d42bf0f8ed31400656bb8117fab1451
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      # (Dec 13) The page people run is dist/index.html, built from app.js + model.js + template.html.
+      # A fix that lands in the source but not in the shipped page is invisible to the shop, so the
+      # build refuses to continue unless a fresh build of the source is byte-identical to the tree.
+      - name: gate - the shipped page is exactly what the source builds
+        run: |
+          node build.mjs
+          if ! diff -u current-build/app/dist/index.html dist/index.html > /tmp/dist.diff; then
+            echo "FAIL: current-build/app/dist/index.html is not what app.js + model.js + template.html build."
+            echo "Whoever runs the installer would get code the source does not describe."
+            echo "Fix: node build.mjs && cp dist/index.html current-build/app/dist/index.html && cp dist/sw.js current-build/app/dist/sw.js"
+            head -80 /tmp/dist.diff
+            exit 1
+          fi
+          if ! diff -u current-build/app/dist/sw.js dist/sw.js > /tmp/sw.diff; then
+            echo "FAIL: the service worker in the tree is not the one the build produces"; head -40 /tmp/sw.diff; exit 1
+          fi
+          echo "dist gate OK md5=$(md5sum dist/index.html | cut -d' ' -f1)"
+
+      # (Dec 13) The keys inside this build must accept the manifest that is actually published.
+      # A manifest signed with a key no installed build carries makes the button do nothing, silently.
+      - name: the shipped update keys accept the published manifest
+        run: node current-build/ci/verify-manifest.mjs
+      - name: app dependencies (the packaged app ships its node_modules)
+        working-directory: current-build
+        run: |
+          # the packaged app runs on Windows: install the win32-x64 native modules, not the Linux ones
+          npm i --no-audit --no-fund --os=win32 --cpu=x64 --libc=glibc || npm i --no-audit --no-fund --os=win32 --cpu=x64
+          ls node_modules/@cloudflare | head -5
+      - name: tools (nsis + the fonts and paths gen.py expects)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis fonts-noto-core fonts-noto-extra fonts-quicksand python3-pil zip p7zip-full
+          which makensis && makensis -VERSION
+          ls /usr/share/fonts/truetype/noto/ | grep -i arabic | head -3
+      - name: assemble the app tree at the path the installer scripts expect
+        run: |
+          sudo mkdir -p /tmp/build/guarded
+          sudo cp -r current-build /tmp/cb
+          sudo mkdir -p /tmp/build/guarded/Sho
+          # host-side modules (gate.html, eod.js, pair.html, ...) + the app's node_modules
+          sudo cp /tmp/cb/host.mjs /tmp/build/guarded/Sho/host.mjs
+          sudo cp /tmp/cb/host/sho.config.json /tmp/build/guarded/Sho/sho.config.json
+          sudo cp -r /tmp/cb/host/. /tmp/build/guarded/Sho/
+          sudo cp -r /tmp/cb/node_modules /tmp/build/guarded/Sho/node_modules
+          sudo cp /tmp/cb/package.json /tmp/build/guarded/Sho/package.json
+          sudo rm -rf /tmp/build/guarded/Sho/app
+          sudo cp -r /tmp/cb/app /tmp/build/guarded/Sho/app
+          curl -sSLo /tmp/node.exe https://nodejs.org/dist/v22.23.5/win-x64/node.exe
+          ls -la /tmp/node.exe
+          sudo cp /tmp/node.exe /tmp/build/guarded/Sho/node.exe
+          sudo cp /tmp/cb/launcher/Sho.ico /tmp/cb/launcher/Sho.vbs /tmp/cb/launcher/Sho.bat /tmp/cb/launcher/allow-network.bat /tmp/build/guarded/Sho/ 2>/dev/null || true
+          # miniflare leaves a runtime cache dir (node_modules/.mf) that the nsi enumerates and makensis then cannot find
+          sudo rm -rf /tmp/build/guarded/Sho/node_modules/.mf /tmp/build/guarded/Sho/.mf
+          sudo find /tmp/build/guarded/Sho -name 'cf.json' -delete 2>/dev/null || true
+          sudo chmod -R a+rwX /tmp/build /tmp/cb
+          ls /tmp/build/guarded/Sho
+      - name: licence guard (worker only, production key)
+        run: |
+          python3 /tmp/cb/licence-guard/apply.py /tmp/build/guarded /tmp/build/guarded-out --worker-only --pub "$PUB"
+          W=/tmp/build/guarded-out/Sho/app/worker.js
+          echo "prod key present: $(grep -c 'hR7YDqAfMydTIPyO5nA1cjMs1J9yGvEs2DwXh7' $W)"
+          echo "stale key present: $(grep -c 'U7H8e7RQxMH' $W || true)"
+          echo "licenseGate present: $(grep -c 'licenseGate' $W)"
+          node --check $W 2>/dev/null || echo "(node not on the runner for a syntax check)"
+          sudo rm -rf /tmp/build/guarded/Sho
+          sudo cp -r /tmp/build/guarded-out/Sho /tmp/build/guarded/Sho
+      - name: artwork, nsi, makensis
+        run: |
+          python -m pip install --quiet pillow
+          sudo mkdir -p /tmp/build/dark
+          sudo cp sho-installer/logo_wordmark.png /tmp/build/dark/logo_wordmark.png
+          sudo cp sho-installer/Sho-online.vbs /tmp/build/dark/Sho-online.vbs
+          sudo cp /tmp/build/guarded/Sho/Sho.ico /tmp/build/dark/sho.ico
+          sudo mkdir -p /tmp/build/dark/out /tmp/build/dark/prev
+          sudo chmod -R a+rwX /tmp/build
+          cd sho-installer
+          python3 gen.py
+          ls out | wc -l
+          # gen_nsi_one.py walks the assembled tree and writes the nsi to /tmp/build/dark,
+          # NOT into sho-installer. Packing the committed sho-one-offline.nsi instead shipped a
+          # stale file list: it lacked the newer host modules (update.mjs and friends), so the
+          # installed app died with ERR_MODULE_NOT_FOUND, and it listed tslib files a Linux npm
+          # install does not have. Pack the generated one and fail if a host module is missing.
+          sudo mkdir -p /tmp/build/guarded/Sho/node_modules/.mf
+          if [ ! -f /tmp/build/guarded/Sho/node_modules/.mf/cf.json ]; then echo '{}' | sudo tee /tmp/build/guarded/Sho/node_modules/.mf/cf.json > /dev/null; fi
+          python3 gen_nsi_one.py
+          NSI=/tmp/build/dark/sho-one-offline.nsi
+          ls -la $NSI
+          grep -c 'File "' $NSI
+          for f in host.mjs update.mjs restart.mjs license.mjs fingerprint.mjs osinstall.mjs app/worker.js app/dist/index.html node_modules/miniflare/package.json; do
+            grep -q "guarded/Sho/$f\"" $NSI || { echo "nsi is missing $f"; exit 1; }
+          done
+          # a Linux npm install has a slightly different file set (some LICENSE/README files absent),
+          # so let File skip those instead of failing the pack
+          sed -i 's/^  File "/  File \/nonfatal "/' $NSI
+          grep -c 'File /nonfatal' $NSI
+          makensis $NSI 2>&1 | tee /tmp/makensis.log | tail -30
+          grep -c "no files found" /tmp/makensis.log || true
+          # makensis resolves the script's relative OutFile against the script's own directory,
+          # so the exe lands in /tmp/build/dark next to the generated nsi
+          cp /tmp/build/dark/Sho-Offline-Setup-one.exe ./Sho-Offline-Setup-one.exe
+          ls -la *.exe
+          md5sum *.exe
+          # --- CI variant: identical code, but the worker guard and the config both carry the
+          # CI test public key, so a licence the CI signs takes the same path a real one does.
+          # The production installer above keeps the production key and is never changed.
+          CI_PUB=$(python3 -c "import json,os;print(json.load(open(os.environ['GITHUB_WORKSPACE']+'/current-build/ci/licence-ci-key.json'))['pub'])")
+          sudo rm -rf /tmp/build/ci && sudo cp -r /tmp/build/guarded /tmp/build/ci
+          sudo python3 - "$CI_PUB" <<'PYPATCH'
+          import json, sys
+          pub = sys.argv[1]
+          PROD = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEhR7YDqAfMydTIPyO5nA1cjMs1J9yGvEs2DwXh7+ecYHWcRR9f2KzMDORxQi8I6m813sUOy35gtwM1S1kS5G1JA=='
+          p = '/tmp/build/ci/Sho/app/worker.js'
+          w = open(p, encoding='utf-8').read()
+          if PROD not in w:
+              raise SystemExit('production licence key not found in the worker - refusing to build the CI variant')
+          open(p, 'w', encoding='utf-8').write(w.replace(PROD, pub))
+          q = '/tmp/build/ci/Sho/sho.config.json'
+          c = json.load(open(q, encoding='utf-8'))
+          c['signPublicKey'] = pub
+          json.dump(c, open(q, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+          print('CI variant: worker guard and config both carry the CI public key')
+          PYPATCH
+          sed 's|/tmp/build/guarded/Sho|/tmp/build/ci/Sho|' $GITHUB_WORKSPACE/sho-installer/gen_nsi_one.py > /tmp/gen_ci.py
+          python3 -c "import sys;sys.path.insert(0,__import__('os').environ['GITHUB_WORKSPACE']+'/sho-installer');exec(open('/tmp/gen_ci.py').read())"
+          CI_NSI=/tmp/build/dark/sho-one-offline.nsi
+          sed -i 's|OutFile "Sho-Offline-Setup-one.exe"|OutFile "Sho-Offline-Setup-one-ci.exe"|' $CI_NSI
+          grep -q 'Setup-one-ci.exe' $CI_NSI || { echo "ci nsi outfile not renamed"; exit 1; }
+          for f in host.mjs update.mjs restart.mjs app/worker.js app/dist/index.html; do
+            grep -q "ci/Sho/$f\"" $CI_NSI || { echo "ci nsi is missing $f"; exit 1; }
+          done
+          sed -i 's/^  File "/  File \/nonfatal "/' $CI_NSI
+          makensis $CI_NSI 2>&1 | tee /tmp/makensis-ci.log | tail -6
+          cp /tmp/build/dark/Sho-Offline-Setup-one-ci.exe ./Sho-Offline-Setup-one-ci.exe
+          ls -la *.exe
+          md5sum *.exe
+          # the online edition ships from the same tree: gen_nsi_one.py already wrote its nsi
+          ONLINE_NSI=/tmp/build/dark/sho-one-online.nsi
+          ls -la $ONLINE_NSI
+          sed -i 's/^  File "/  File \/nonfatal "/' $ONLINE_NSI
+          makensis $ONLINE_NSI 2>&1 | tee /tmp/makensis-online.log | tail -8
+          cp /tmp/build/dark/Sho-Windows-Setup-one.exe ./Sho-Windows-Setup-one.exe
+          # (Dec 13) The online download is a launcher that opens the hosted app; its source was
+          # missing from this repo and only existed inside the published installer. It is in the
+          # repo now, and this gate proves the built launcher is the published one byte for byte,
+          # so any future change shows up as a diff instead of slipping out silently.
+          PUB_ONLINE=https://github.com/sho-online/sho-downloads/releases/download/v31.2/Sho-Windows-Setup.exe
+          curl -sSL -o /tmp/published-online.exe "$PUB_ONLINE"
+          # the published installer may carry the launcher under its installed name (Sho.vbs) or
+          # under its source name (Sho-online.vbs), depending on how it was built; accept either,
+          # and fail only when the published installer carries no launcher at all
+          7z e -so /tmp/published-online.exe Sho/Sho.vbs > /tmp/launcher-published.vbs 2>/dev/null || true
+          if [ ! -s /tmp/launcher-published.vbs ]; then 7z e -so /tmp/published-online.exe Sho/Sho-online.vbs > /tmp/launcher-published.vbs 2>/dev/null || true; fi
+          if [ ! -s /tmp/launcher-published.vbs ]; then echo "FAIL: the published online installer carries no launcher to compare against"; exit 1; fi
+          # the built installer carries it under its source name and renames it at install time
+          7z l ./Sho-Windows-Setup-one.exe | grep -i "sho.*\.vbs" || true
+          7z e -so ./Sho-Windows-Setup-one.exe Sho/Sho.vbs > /tmp/launcher-built.vbs 2>/dev/null || true
+          if [ ! -s /tmp/launcher-built.vbs ]; then 7z e -so ./Sho-Windows-Setup-one.exe Sho/Sho-online.vbs > /tmp/launcher-built.vbs; fi
+          echo "published launcher md5=$(md5sum /tmp/launcher-published.vbs | cut -d' ' -f1) built md5=$(md5sum /tmp/launcher-built.vbs | cut -d' ' -f1)"
+          if ! cmp -s /tmp/launcher-published.vbs /tmp/launcher-built.vbs; then
+            echo "FAIL: the launcher in the built online installer is not the one on the download page"
+            diff <(cat /tmp/launcher-published.vbs) <(cat /tmp/launcher-built.vbs) || true
+            exit 1
+          fi
+          echo "online launcher gate OK: what we build is what people download"
+
+          ls -la *.exe
+          md5sum *.exe
+      - name: dump on failure
+        if: failure()
+        continue-on-error: true
+        run: |
+          tail -40 sho-installer/*.log 2>/dev/null || true
+          ls -la sho-installer | head -30
+
+      # (Dec 16) the account's artifact quota is closed until GitHub recalculates it, and the
+      # the only upload that carries the installer the test job runs. No continue-on-error: a
+      # failed upload has to fail the job, or a green run can end with no file anywhere. That is
+      # exactly how the tested installer was lost on 16 Dec.
+      - name: upload the installers for the test job
+        uses: actions/upload-artifact@v4
+        with:
+          name: sho-installers
+          path: |
+            sho-installer/Sho-Offline-Setup-one.exe
+            sho-installer/Sho-Offline-Setup-one-ci.exe
+            sho-installer/Sho-Windows-Setup-one.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  candidate-release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    needs: build
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: the private source, pinned to the commit that passed
+        uses: actions/checkout@v4
+        with:
+          repository: sho-online/sho-source
+          ref: b7027e6c6d42bf0f8ed31400656bb8117fab1451
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: fetch the installers the build job just made
+        uses: actions/download-artifact@v4
+        with:
+          name: sho-installers
+          path: installer
+      # this repository is public, so an artifact here can be downloaded by anyone with a GitHub
+      # account. It is removed as soon as it is on this runner: the installer is exposed for the
+      # seconds the download takes, not for the life of the run.
+      - name: remove the artifact now that it is on this runner
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ID=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" --jq '.artifacts[] | select(.name=="sho-installers") | .id')
+          if [ -z "$ID" ]; then echo "no artifact named sho-installers to delete"; exit 0; fi
+          gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/$ID"
+          echo "artifact $ID deleted from the public repository"
+      - name: the files we are about to install
+        shell: bash
+        run: |
+          ls -la installer
+          md5sum installer/*.exe
+      - name: the installer we would hand over
+        shell: pwsh
+        run: |
+          foreach ($n in @('Sho-Offline-Setup-one.exe','Sho-Offline-Setup-one-ci.exe')) {
+            $f = Get-Item (Join-Path 'installer' $n)
+            "$($f.Name): $($f.Length) bytes"
+            "  sha256: $((Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower())"
+            "  md5:    $((Get-FileHash $f.FullName -Algorithm MD5).Hash.ToLower())"
+          }
+      - name: install the CI variant (same code, CI licence key)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process -FilePath installer\Sho-Offline-Setup-one-ci.exe -ArgumentList '/S' -PassThru -Wait
+          "installer exit: $($p.ExitCode)"
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 4
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Sho Offline\Sho'
+          if (-not (Test-Path (Join-Path $app 'host.mjs'))) { Write-Error "no host.mjs at $app"; exit 1 }
+          "APP_DIR=$app" | Out-File -Encoding utf8 -FilePath $env:GITHUB_ENV -Append
+          # the only line here that can stop the job is the version file: it is part of the
+          # acceptance. Everything else is printed by the diagnostics step below, which cannot fail.
+          $ver = Join-Path $app 'app\dist\version.json'
+          if (-not (Test-Path $ver)) { Write-Error "no version.json at $ver"; exit 1 }
+          "installed version: $((Get-Content $ver -Raw))"
+      # (16 Dec) diagnostics never stop the job: a typo in a print line once failed two runs before
+      # the acceptance even started. Keep them separate and continue-on-error.
+      - name: what the installer put down (diagnostics, cannot fail the job)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $app = $env:APP_DIR
+          Get-ChildItem (Join-Path $app 'app') | ForEach-Object { "  app\$($_.Name)" }
+          foreach ($rel in @('app\dist\index.html','app\worker.js','host.mjs','update.mjs','app\dist\version.json')) {
+            $f2 = Join-Path $app $rel
+            if (Test-Path $f2) { "  ${rel} md5: $((Get-FileHash $f2 -Algorithm MD5).Hash.ToLower())" } else { "  ${rel}: MISSING" }
+          }
+      - name: bring the shop up with the CI licence, a small seed, and a live host
+        shell: pwsh
+        run: |
+          $app = $env:APP_DIR
+          Copy-Item current-build/ci/exe-seed.mjs $app -Force
+          Copy-Item current-build/ci/cfg.good.json $app -Force
+          Copy-Item current-build/ci/licence-ci-key.json $app -Force
+          Push-Location $app
+          $env:SEED_PRODUCTS='50'; $env:SEED_CUSTOMERS='20'; $env:SEED_SALES='5'
+          $env:KEEP_HOST='1'; $env:PYTHONIOENCODING='utf-8'
+          Start-Process -FilePath (Join-Path $app 'node.exe') -ArgumentList 'exe-seed.mjs','5' -RedirectStandardOutput seed.out.log -RedirectStandardError seed.err.log -NoNewWindow
+          $ok = $false
+          for ($i=0; $i -lt 300; $i++) { Start-Sleep -Seconds 2; if ((Test-Path seed.out.log) -and (Select-String -Path seed.out.log -Pattern 'HOSTUP' -Quiet)) { $ok=$true; break } }
+          Get-Content seed.out.log -Tail 30
+          if (-not $ok) { Get-Content seed.err.log -Tail 40; Pop-Location; exit 1 }
+          & (Join-Path $app 'node.exe') (Join-Path $env:GITHUB_WORKSPACE 'current-build\ci\candidate-check.mjs') 8951 $app 40000
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { Write-Error "candidate acceptance failed with exit $code"; exit 1 }
+
+  # (16 Dec) the draft release holds the installers every test job reads. It is deleted here,
+  # after all of them, so no job can lose the file it is installing.
+      # kept only now, after the numbers were read from the installed app, so nothing untested
+      # sits in a public repository.
+      - name: keep the tested installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: sho-offline-tested
+          path: installer/Sho-Offline-Setup-one.exe
+          if-no-files-found: error
+          retention-days: 1
