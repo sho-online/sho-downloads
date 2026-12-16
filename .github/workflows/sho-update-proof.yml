@@ -1,0 +1,142 @@
+name: sho-update-proof
+# (16 Dec) The one test nobody has run: the installer that is actually on the download page
+# (v31.45) taking the update button to the v31.46 payload, with the shop's data still there after.
+# Nothing is published: the manifest is signed with a throwaway key that is injected into the
+# installed config, and the payload is served from 127.0.0.1 for the length of the job. That
+# proves the update path with the real files; the production signature path is proven separately
+# by the live update check against the real signed manifest.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  updateproof:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: the private source, pinned
+        uses: actions/checkout@v4
+        with:
+          repository: sho-online/sho-source
+          ref: b7027e6c6d42bf0f8ed31400656bb8117fab1451
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+
+      - name: the installer that is on the download page today
+        shell: bash
+        run: |
+          curl -sSL -o published.exe "https://github.com/sho-online/sho-downloads/releases/download/v31.2/Sho-Offline-Setup.exe"
+          ls -la published.exe
+          md5sum published.exe
+          sha256sum published.exe
+
+      - name: install it and read what version it put down
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process -FilePath published.exe -ArgumentList '/S' -PassThru -Wait
+          "installer exit: $($p.ExitCode)"
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 5
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Sho Offline\Sho'
+          if (-not (Test-Path (Join-Path $app 'host.mjs'))) { Write-Error "no host.mjs at $app"; exit 1 }
+          "APP_DIR=$app" | Out-File -Encoding utf8 -FilePath $env:GITHUB_ENV -Append
+          $ver = Get-Content (Join-Path $app 'app\dist\version.json') -Raw
+          "installed version.json: $ver"
+          if ($ver -notmatch 'v31\.45') { Write-Error "the published installer is not v31.45: $ver"; exit 1 }
+
+      - name: give the shop some data to lose
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = $env:APP_DIR
+          Copy-Item current-build/ci/exe-seed.mjs $app -Force
+          Copy-Item current-build/ci/cfg.good.json $app -Force
+          Copy-Item current-build/ci/licence-ci-key.json $app -Force
+          Push-Location $app
+          $env:SEED_PRODUCTS='50'; $env:SEED_CUSTOMERS='20'; $env:SEED_SALES='5'
+          $env:KEEP_HOST='1'; $env:PYTHONIOENCODING='utf-8'
+          Start-Process -FilePath (Join-Path $app 'node.exe') -ArgumentList 'exe-seed.mjs','5' -RedirectStandardOutput seed.out.log -RedirectStandardError seed.err.log -NoNewWindow
+          $ok = $false
+          for ($i=0; $i -lt 300; $i++) { Start-Sleep -Seconds 2; if ((Test-Path seed.out.log) -and (Select-String -Path seed.out.log -Pattern 'HOSTUP' -Quiet)) { $ok=$true; break } }
+          Get-Content seed.out.log -Tail 12
+          Pop-Location
+          if (-not $ok) { Get-Content (Join-Path $app 'seed.err.log') -Tail 40; exit 1 }
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Get-CimInstance Win32_Process -Filter "Name='workerd.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 3
+
+      - name: count the invoices before the update
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = $env:APP_DIR
+          $before = & (Join-Path $app 'node.exe') -e "const fs=require('fs'),path=require('path');const {DatabaseSync}=require('node:sqlite');const d=path.join(process.env.APP_DIR,'data','d1','miniflare-D1DatabaseObject');const f=fs.readdirSync(d).filter(x=>x.endsWith('.sqlite')&&!x.startsWith('metadata'))[0];const db=new DatabaseSync(path.join(d,f));console.log(db.prepare('SELECT COUNT(*) c FROM sales').get().c)"
+          "invoices before: $before"
+          if (-not $before) { Write-Error "could not read the invoice count"; exit 1 }
+          "BEFORE=$before" | Out-File -Encoding utf8 -FilePath $env:GITHUB_ENV -Append
+
+      - name: build the v31.46 payload and sign a test manifest for it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path $env:RUNNER_TEMP 'upd'
+          New-Item -ItemType Directory -Force -Path (Join-Path $work 'app\dist') | Out-Null
+          Copy-Item current-build/app/release.gen.js (Join-Path $work 'app\release.gen.js')
+          foreach ($f in 'sw.js','_headers','version.json','index.html') { Copy-Item (Join-Path 'current-build/app/dist' $f) (Join-Path $work "app\dist\$f") }
+          foreach ($f in 'host.mjs','update.mjs','restart.mjs') { Copy-Item (Join-Path 'current-build/host' $f) (Join-Path $work $f) }
+          "payload version.json: $((Get-Content (Join-Path $work 'app\dist\version.json') -Raw))"
+          tar -czf (Join-Path $work 'payload.tar.gz') -C $work app host.mjs update.mjs restart.mjs
+          "payload sha256: $((Get-FileHash (Join-Path $work 'payload.tar.gz') -Algorithm SHA256).Hash.ToLower())"
+          "payload bytes: $((Get-Item (Join-Path $work 'payload.tar.gz')).Length)"
+          $pub = node current-build/ci/mkupdate.mjs (Join-Path $work 'payload.tar.gz') '31.46' 'http://127.0.0.1:8800/payload.tar.gz' $work (Join-Path $work 'keys.json')
+          if (-not $pub) { Write-Error 'the test manifest was not signed'; exit 1 }
+          "PUB=$pub" | Out-File -Encoding utf8 -FilePath $env:GITHUB_ENV -Append
+          Start-Process -FilePath 'python' -ArgumentList '-m','http.server','8800' -WorkingDirectory $work -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          "manifest served: $((Invoke-WebRequest 'http://127.0.0.1:8800/manifest.json' -UseBasicParsing).StatusCode)"
+          "payload served: $((Invoke-WebRequest 'http://127.0.0.1:8800/payload.tar.gz' -UseBasicParsing).StatusCode)"
+
+      - name: press the update button on the installed v31.45
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = $env:APP_DIR
+          $cfgPath = Join-Path $app 'sho.config.json'
+          $cfg = Get-Content $cfgPath -Raw | ConvertFrom-Json
+          $cfg.updateKeys | Add-Member -NotePropertyName A -NotePropertyValue $env:PUB -Force
+          $cfg | Add-Member -NotePropertyName updateManifestUrl -NotePropertyValue 'http://127.0.0.1:8800/manifest.json' -Force
+          $cfg | Add-Member -NotePropertyName port -NotePropertyValue 8799 -Force
+          $cfg | Add-Member -NotePropertyName backupRoot -NotePropertyValue (Join-Path $env:RUNNER_TEMP 'ShoBackups') -Force
+          $cfg | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 -NoNewline $cfgPath
+          New-Item -ItemType Directory -Force -Path $cfg.backupRoot | Out-Null
+          Start-Process -FilePath (Join-Path $app 'node.exe') -ArgumentList 'host.mjs' -WorkingDirectory $app -RedirectStandardOutput (Join-Path $app 'host.out.log') -RedirectStandardError (Join-Path $app 'host.err.log')
+          $s = $null
+          for ($i=0; $i -lt 180; $i++) { Start-Sleep -Milliseconds 500; try { $s = Invoke-RestMethod 'http://127.0.0.1:8799/__gate/api/update' -TimeoutSec 3; if ($s.ok) { break } } catch {} }
+          if (-not $s -or -not $s.ok) { Get-Content (Join-Path $app 'host.err.log') -Tail 40; Write-Error 'the host never answered on 8799'; exit 1 }
+          "before: current=$($s.current) action=$($s.action) version=$($s.version)"
+          $r = Invoke-RestMethod -Method POST 'http://127.0.0.1:8799/__gate/api/update' -TimeoutSec 300
+          $r | ConvertTo-Json -Depth 6
+          if ($r.error) { Write-Error "the update refused: $($r.error)"; exit 1 }
+          if ($r.applied -ne '31.46') { Write-Error "the update did not apply: applied=$($r.applied)"; exit 1 }
+
+      - name: the files were replaced, the invoices survived, the program came back
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = $env:APP_DIR
+          $ok = $false
+          for ($i=0; $i -lt 120; $i++) { Start-Sleep -Seconds 1; try { $st = Invoke-RestMethod 'http://127.0.0.1:8799/__gate/api/state' -TimeoutSec 3; if ($st.edition) { $ok = $true; break } } catch {} }
+          if (-not $ok) { Get-Content (Join-Path $app 'host.err.log') -Tail 60; Write-Error 'the program did not come back after the update'; exit 1 }
+          $ver = Get-Content (Join-Path $app 'app\dist\version.json') -Raw
+          "installed version.json: $ver"
+          if ($ver -notmatch 'v31\.46') { Write-Error "the installed files are not v31.46: $ver"; exit 1 }
+          $after = & (Join-Path $app 'node.exe') -e "const fs=require('fs'),path=require('path');const {DatabaseSync}=require('node:sqlite');const d=path.join(process.env.APP_DIR,'data','d1','miniflare-D1DatabaseObject');const f=fs.readdirSync(d).filter(x=>x.endsWith('.sqlite')&&!x.startsWith('metadata'))[0];const db=new DatabaseSync(path.join(d,f));console.log(db.prepare('SELECT COUNT(*) c FROM sales').get().c)"
+          "invoices after: $after (before $env:BEFORE)"
+          if ("$after" -ne "$env:BEFORE") { Write-Error "the invoice count changed: before=$env:BEFORE after=$after"; exit 1 }
+          $cfg = Get-Content (Join-Path $app 'sho.config.json') -Raw
+          if ($cfg -notmatch 'updateManifestUrl') { Write-Error 'the update replaced the config file'; exit 1 }
+          if (-not (Test-Path (Join-Path $app 'app\dist\index.html'))) { Write-Error 'the page is missing after the update'; exit 1 }
+          "UPDATE PROOF OK: v31.45 took the update to v31.46, invoices unchanged, config and page intact"
