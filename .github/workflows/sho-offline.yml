@@ -219,7 +219,7 @@ jobs:
     timeout-minutes: 30
     needs: build
     permissions:
-      contents: read
+      contents: write
       actions: write
     steps:
       - name: the private source, pinned to the commit that passed
