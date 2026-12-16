@@ -323,9 +323,9 @@ jobs:
           $md5 = (Get-FileHash $f -Algorithm MD5).Hash.ToLower()
           $sz = (Get-Item $f).Length
           "tested installer: bytes=$sz md5=$md5"
-          gh release view $tag *> $null
-          if ($LASTEXITCODE -eq 0) { gh release delete $tag --yes --cleanup-tag }
-          gh release create $tag $f --prerelease --title "Sho offline TEST build 132fdb4" --notes "Test build of v31.46 + 8 verified fixes + fixes-4. NOT the delivery build. md5 $md5, bytes $sz"
+          gh release view $tag -R sho-online/sho-downloads *> $null
+          if ($LASTEXITCODE -eq 0) { gh release delete $tag -R sho-online/sho-downloads --yes --cleanup-tag }
+          gh release create $tag -R sho-online/sho-downloads $f --prerelease --title "Sho offline TEST build 132fdb4" --notes "Test build of v31.46 + 8 verified fixes + fixes-4. NOT the delivery build. md5 $md5, bytes $sz"
       - name: keep the tested installer
         uses: actions/upload-artifact@v4
         with:
