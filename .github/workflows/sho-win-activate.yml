@@ -48,15 +48,34 @@ jobs:
           if (-not $done) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Write-Error "installer did not finish" }
           "installer exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { Write-Error "silent install failed (exit $($p.ExitCode))"; exit 1 }
-          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
-          if (-not (Test-Path $root)) { Write-Error "install dir missing: $root"; exit 1 }
+          $root = $null
+          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShoOffline' -ErrorAction SilentlyContinue
+          if ($reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
+          if (-not $root) {
+            $c = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Sho[ _-]?Offline$' } | Select-Object -First 1
+            if ($c) { $root = $c.FullName }
+          }
+          if (-not $root) {
+            "no Sho install dir found; what is under Programs:"
+            Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name)" }
+            "uninstall keys:"
+            Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match 'Sho' } | ForEach-Object { "  $($_.PSChildName)" }
+            Write-Error "install dir missing"; exit 1
+          }
           "installed under: $root"
           Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
       - name: What the installer put down
         shell: pwsh
         run: |
-          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $root = $null
+          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShoOffline' -ErrorAction SilentlyContinue
+          if ($reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
+          if (-not $root) {
+            $c = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Sho[ _-]?Offline$' } | Select-Object -First 1
+            if ($c) { $root = $c.FullName }
+          }
           $dir = Get-ChildItem $root -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          "build dir: $($dir.FullName)"
           $app = Join-Path $dir.FullName 'Sho'
           "app dir: $app"
           foreach ($rel in @('app\dist\index.html','app\worker.js','app\dist\version.json','host.mjs')) {
@@ -68,13 +87,17 @@ jobs:
       - name: Start the app host
         shell: pwsh
         run: |
-          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $root = $null
+          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShoOffline' -ErrorAction SilentlyContinue
+          if ($reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
+          if (-not $root) {
+            $c = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Sho[ _-]?Offline$' } | Select-Object -First 1
+            if ($c) { $root = $c.FullName }
+          }
           $dir = Get-ChildItem $root -Directory | Sort-Object Name -Descending | Select-Object -First 1
           $hostjs = Join-Path $dir.FullName 'Sho\host.mjs'
           $node = Join-Path $dir.FullName 'Sho\node.exe'
           if (-not (Test-Path $node)) { $node = 'node' }
-          $env:SHO_DATA_DIR = Join-Path $env:LOCALAPPDATA 'Sho-Offline\data'
-          New-Item -ItemType Directory -Force -Path $env:SHO_DATA_DIR | Out-Null
           Start-Process -FilePath $node -ArgumentList "`"$hostjs`"" -WorkingDirectory (Split-Path $hostjs) -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\host.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\host.err.txt" | Out-Null
           $ok = $false
           for ($i = 0; $i -lt 60; $i++) {
