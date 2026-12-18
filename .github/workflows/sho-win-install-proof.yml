@@ -51,35 +51,6 @@ jobs:
           "installed under: $root"
           Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
 
-      - name: TEMP6 v3146 online app check
-        if: always()
-        shell: pwsh
-        run: |
-          "TEMP6 start"
-          $desk = Join-Path $env:USERPROFILE 'Desktop'
-          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho Online'
-          "PKG " + (Get-Content (Join-Path $root 'resources\app\package.json') -Raw)
-          "APPVER " + ((Select-String -Path (Join-Path $root 'resources\app\main.js') -Pattern "APP_VERSION = '[^']*'").Matches.Value)
-          Get-CimInstance Win32_Process -Filter "Name='Sho Online.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-          Start-Sleep -Seconds 3
-          $d = Get-ChildItem $desk -Filter *.lnk | Where-Object { $_.Name -match 'Sho' } | Select-Object -First 1
-          "LAUNCH $($d.FullName)"
-          Start-Process -FilePath $d.FullName
-          Start-Sleep -Seconds 40
-          Get-CimInstance Win32_Process -Filter "Name='Sho Online.exe' OR Name='chrome.exe' OR Name='msedge.exe'" | ForEach-Object { "PROC $($_.Name)" }
-          Get-Process | Where-Object { $_.MainWindowTitle -ne '' } | ForEach-Object { "WIN proc=$($_.ProcessName) title=$($_.MainWindowTitle)" }
-          $log = Join-Path $env:APPDATA 'Sho Online\sho-log.txt'
-          if (Test-Path $log) { Get-Content $log -Tail 6 | ForEach-Object { "LOG| $_" } } else { "LOGMISSING" }
-          try { "LIVE " + (Invoke-WebRequest -Uri 'https://bel-app.nada3tia-1100.workers.dev/version.json' -UseBasicParsing -TimeoutSec 30).Content } catch { "LIVE fetch failed" }
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
-          $bmp = New-Object System.Drawing.Bitmap $vs.Width, $vs.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($vs.Left, $vs.Top, 0, 0, $bmp.Size)
-          $bmp.Save((Join-Path $env:RUNNER_TEMP 'windows-app.png'))
-          "SHOT saved"
-          "TEMP6 end"
-
       - name: Launch the app and prove the LAN server answers
         shell: pwsh
         run: |
