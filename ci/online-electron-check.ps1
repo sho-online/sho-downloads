@@ -1,0 +1,70 @@
+# CI-only check: does the existing Sho ONLINE Electron app install and open the shop in its own window?
+$ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'
+$url = 'https://github.com/sho-online/sho-downloads/releases/download/v31.41-2.4/Sho-Online-Setup-v31.41-final28.exe'
+$expectMd5 = '1ad9d1c50fe9259d5649992e341bb87b'
+New-Item -ItemType Directory -Force dl, shots | Out-Null
+Add-Type -Path (Join-Path $PWD 'ci\winlist.cs')
+Add-Type -AssemblyName System.Drawing
+
+function Shot($name) {
+  try {
+    Add-Type -AssemblyName System.Windows.Forms
+    $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $bmp = New-Object System.Drawing.Bitmap $vs.Width, $vs.Height
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($vs.Left, $vs.Top, 0, 0, $bmp.Size)
+    $bmp.Save((Join-Path $PWD "shots\$name"), [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+    "SHOT shots/$name $((Get-Item "shots\$name").Length) bytes"
+  } catch { "SHOT failed: $($_.Exception.Message)" }
+}
+
+"===== 1 download anonymously and hash ====="
+try {
+  $r = Invoke-WebRequest -Uri $url -OutFile dl\online-app.exe -PassThru -MaximumRedirection 5 -TimeoutSec 900
+  $f = Get-Item dl\online-app.exe
+  "ANON http=$($r.StatusCode) bytes=$($f.Length)"
+  "ANON md5=$((Get-FileHash $f.FullName -Algorithm MD5).Hash.ToLower())"
+  "ANON sha256=$((Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower())"
+  if ((Get-FileHash $f.FullName -Algorithm MD5).Hash.ToLower() -ne $expectMd5) { "GATE md5 MISMATCH" } else { "GATE md5 ok" }
+} catch { "ANON failed: $($_.Exception.Message)" }
+
+"===== 2 what is inside ====="
+try {
+  & 'C:\Program Files\7-Zip\7z.exe' l dl\online-app.exe 2>&1 | Select-String -Pattern 'Sho Online.exe|main.js|files' | ForEach-Object { "LIST $($_.Line.Trim())" }
+} catch { "INSPECT failed: $($_.Exception.Message)" }
+
+"===== 3 silent install ====="
+try {
+  $p = Start-Process -FilePath dl\online-app.exe -ArgumentList '/S' -PassThru
+  if (-not $p.WaitForExit(600000)) { "INSTALL still running after 10 min"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } else { "INSTALL exit=$($p.ExitCode)" }
+  Start-Sleep -Seconds 6
+  foreach ($r in @((Join-Path $env:LOCALAPPDATA 'Programs'), $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)) {
+    if ($r -and (Test-Path $r)) { Get-ChildItem $r -Recurse -Depth 2 -Filter 'Sho Online.exe' -ErrorAction SilentlyContinue | ForEach-Object { "INST exe=$($_.FullName) bytes=$($_.Length)" } }
+  }
+} catch { "INSTALL failed: $($_.Exception.Message)" }
+
+"===== 4 launch it and see what opens ====="
+$exe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Depth 3 -Filter 'Sho Online.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $exe) { $exe = Get-ChildItem $env:ProgramFiles -Recurse -Depth 3 -Filter 'Sho Online.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 }
+if ($exe) {
+  "APP exe=$($exe.FullName)"
+  "APP fileversion=$((Get-Item $exe.FullName).VersionInfo.FileVersion)"
+  try { "LIVE version.json=" + (Invoke-WebRequest -Uri 'https://bel-app.nada3tia-1100.workers.dev/version.json' -UseBasicParsing -TimeoutSec 30).Content } catch { "LIVE version fetch failed: $($_.Exception.Message)" }
+  Start-Process -FilePath $exe.FullName
+  Start-Sleep -Seconds 30
+  Get-CimInstance Win32_Process -Filter "Name='Sho Online.exe' OR Name='chrome.exe' OR Name='msedge.exe'" | ForEach-Object { "PROC $($_.Name) pid=$($_.ProcessId)" }
+  [W]::List() | ForEach-Object { "WIN $_" }
+  Shot '1-desktop-app-window.png'
+  $win = [W]::List() | Where-Object { $_ -match '\|Sho Online\|' } | Select-Object -First 1
+  if ($win) {
+    $hwnd = [int64]($win.Split('|')[0])
+    "CAPTURE app window: $win"
+    "CAPTURE result: " + [W]::ShotWindow($hwnd, (Join-Path $PWD 'shots\2-app-window-print.png'))
+  } else { "CAPTURE no Sho Online window in the list" }
+  "--- the app's own log"
+  $log = Join-Path $env:APPDATA 'Sho Online\sho-log.txt'
+  if (Test-Path $log) { Get-Content $log -Tail 40 | ForEach-Object { "LOG| $_" } } else { "LOG missing at $log" }
+} else { "APP not installed - nothing to launch" }
+"===== done ====="
