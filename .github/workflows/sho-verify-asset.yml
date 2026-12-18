@@ -1,0 +1,52 @@
+name: Verify a public download
+# (18 Dec) Downloads a release asset with NO credentials, from a network that is not the agent's,
+# and proves size + md5 + sha256. This is the customer's view of the link.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'Public download URL'
+        required: true
+        default: 'https://github.com/sho-online/sho-downloads/releases/download/offline-31.46/Sho-Offline-Setup-v31.46.exe'
+      expected_md5:
+        description: 'Expected md5'
+        default: '83667f0f58437fef31c4c8c2eb51781b'
+      expected_sha256:
+        description: 'Expected sha256'
+        default: '4952c66b9245a24a0ed4217aeca8a3b823426977956815163008dda7adfbd943'
+      expected_bytes:
+        description: 'Expected size in bytes'
+        default: '127427660'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download anonymously and check the bytes
+        run: |
+          set -euo pipefail
+          u="${{ inputs.url }}"
+          echo "url: $u"
+          for i in 1 2 3 4 5; do
+            code=$(curl -sSL --max-time 600 -o /tmp/asset.bin -w "%{http_code}" "$u" || true)
+            size=$(stat -c%s /tmp/asset.bin || echo 0)
+            echo "attempt $i: http=$code bytes=$size"
+            if [ "$code" = "200" ] && [ "$size" = "${{ inputs.expected_bytes }}" ]; then break; fi
+            sleep 10
+          done
+          got_md5=$(md5sum /tmp/asset.bin | awk '{print $1}')
+          got_sha=$(sha256sum /tmp/asset.bin | awk '{print $1}')
+          size=$(stat -c%s /tmp/asset.bin)
+          echo "bytes=$size"
+          echo "md5=$got_md5"
+          echo "sha256=$got_sha"
+          echo "want bytes=${{ inputs.expected_bytes }}"
+          echo "want md5=${{ inputs.expected_md5 }}"
+          echo "want sha256=${{ inputs.expected_sha256 }}"
+          fail=0
+          [ "$size" = "${{ inputs.expected_bytes }}" ] || { echo "SIZE MISMATCH"; fail=1; }
+          [ "$got_md5" = "${{ inputs.expected_md5 }}" ] || { echo "MD5 MISMATCH"; fail=1; }
+          [ "$got_sha" = "${{ inputs.expected_sha256 }}" ] || { echo "SHA256 MISMATCH"; fail=1; }
+          if [ "$fail" = "0" ]; then echo "ANONYMOUS DOWNLOAD VERIFIED"; else echo "VERIFICATION FAILED"; exit 1; fi
