@@ -51,37 +51,6 @@ jobs:
           "installed under: $root"
           Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
 
-      - name: TEMP-CHECK-ONLINE what the install left behind
-        if: always()
-        shell: pwsh
-        run: |
-          "TEMP-CHECK-ONLINE start"
-          $root = Join-Path $env:LOCALAPPDATA 'Programs'
-          if (Test-Path $root) { Get-ChildItem $root -Directory | ForEach-Object { "DIR $($_.Name) files=$((Get-ChildItem $_.FullName -Recurse -File -ErrorAction SilentlyContinue).Count)" } }
-          $sh = New-Object -ComObject WScript.Shell
-          foreach ($d in @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs", "$env:USERPROFILE\Desktop")) {
-            if (Test-Path $d) { Get-ChildItem $d -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Sho' } | ForEach-Object { $s = $sh.CreateShortcut($_.FullName); "LNK $($_.FullName) target=$($s.TargetPath)" } }
-          }
-          foreach ($k in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
-            if (Test-Path $k) { Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object { $pp = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; if ($pp.DisplayName -match 'Sho') { "REG $($pp.DisplayName) ver=$($pp.DisplayVersion) loc=$($pp.InstallLocation) un=$($pp.UninstallString)" } } }
-          }
-          $exe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Depth 3 -Filter 'Sho Online.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-          if ($exe) {
-            "EXE $($exe.FullName) $($exe.Length)"
-            $lnk = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $sh.CreateShortcut($_.FullName).TargetPath -eq $exe.FullName } | Select-Object -First 1
-            if ($lnk) { "LAUNCH $($lnk.FullName)"; Start-Process -FilePath $lnk.FullName } else { "LAUNCH exe"; Start-Process -FilePath $exe.FullName }
-            Start-Sleep -Seconds 30
-            Get-CimInstance Win32_Process -Filter "Name='Sho Online.exe' OR Name='chrome.exe' OR Name='msedge.exe'" | ForEach-Object { "PROC $($_.Name)" }
-            $log = Join-Path $env:APPDATA 'Sho Online\sho-log.txt'
-            if (Test-Path $log) { Get-Content $log -Tail 8 | ForEach-Object { "LOG| $_" } }
-            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-            $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
-            $bmp = New-Object System.Drawing.Bitmap $vs.Width, $vs.Height
-            $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($vs.Left, $vs.Top, 0, 0, $bmp.Size)
-            $bmp.Save("$env:RUNNER_TEMP\online-app.png"); "SHOT saved"
-          } else { "EXE missing" }
-          "TEMP-CHECK-ONLINE end"
-
       - name: Launch the app and prove the LAN server answers
         shell: pwsh
         run: |
