@@ -1,0 +1,183 @@
+name: Sho Windows trial install (wait for code)
+# (18 Dec) One job, one machine: install the delivery installer on a clean Windows box, print the
+# device code the activation screen shows, then WAIT for an activation code to be dropped at
+# code_url (the code binds to this machine's device code, and a fresh runner gets a new one every
+# run, so the code has to arrive after the machine exists). When it appears: activate, print the
+# licence state, and screenshot the app open on the installed version.
+# No secrets here: the code is a one-time, device-bound activation code.
+on:
+  workflow_dispatch:
+    inputs:
+      installer_url:
+        description: 'Full download URL for the installer under test'
+        required: true
+        default: 'https://github.com/sho-online/sho-downloads/releases/download/offline-31.46-test-132fdb4/Sho-Offline-Setup-one.exe'
+      expected_md5:
+        description: 'Expected md5 of the installer (empty to skip)'
+        default: '83667f0f58437fef31c4c8c2eb51781b'
+      act_phone:
+        description: 'The phone number the activation code was issued for'
+        default: ''
+      code_url:
+        description: 'URL polled for the one-time activation code (empty = stop after the device code)'
+        default: 'https://raw.githubusercontent.com/sho-online/sho-downloads/main/.ci/activation-code.txt'
+      wait_minutes:
+        description: 'How long to wait for the code to appear'
+        default: '45'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the installer under test
+        shell: pwsh
+        run: |
+          $u = "${{ inputs.installer_url }}"
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          "downloading $u"
+          Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
+          $f = Get-Item $out
+          "installer bytes: $($f.Length)"
+          $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
+          "md5: $md5"
+          $want = "${{ inputs.expected_md5 }}"
+          if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
+
+      - name: Silent install
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\setup.exe" -ArgumentList '/S' -PassThru
+          $done = $p.WaitForExit(600000)
+          if (-not $done) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Write-Error "installer did not finish"; exit 1 }
+          "installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Write-Error "silent install failed (exit $($p.ExitCode))"; exit 1 }
+          $root = $null
+          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShoOffline' -ErrorAction SilentlyContinue
+          if ($reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
+          if (-not $root) {
+            $c = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Sho[ _-]?Offline$' } | Select-Object -First 1
+            if ($c) { $root = $c.FullName }
+          }
+          if (-not $root) { Write-Error "install dir missing"; exit 1 }
+          "installed under: $root"
+          "SHO_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: What the installer put down
+        shell: pwsh
+        run: |
+          $h = Get-ChildItem $env:SHO_ROOT -Recurse -Filter 'host.mjs' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $h) { Write-Error "no host.mjs under $env:SHO_ROOT"; exit 1 }
+          $app = $h.Directory.FullName
+          "app dir: $app"
+          "SHO_APP=$app" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          foreach ($rel in @('app\dist\index.html','app\worker.js','app\dist\version.json','host.mjs')) {
+            $f = Join-Path $app $rel
+            if (Test-Path $f) { "  ${rel} md5=$((Get-FileHash $f -Algorithm MD5).Hash.ToLower()) bytes=$((Get-Item $f).Length)" } else { "  ${rel}: MISSING" }
+          }
+          $ver = Join-Path $app 'app\dist\version.json'
+          if (Test-Path $ver) { "installed version.json: $(Get-Content $ver -Raw)" }
+          $w = Join-Path $app 'app\worker.js'
+          if (Test-Path $w) { $t = Get-Content $w -Raw; "worker.js key markers: hR7Y=$([regex]::Matches($t,'hR7Y').Count) U7H8=$([regex]::Matches($t,'U7H8').Count)" }
+
+      - name: Run the app, wait for the code, activate
+        shell: pwsh
+        run: |
+          $app = $env:SHO_APP
+          $hostjs = Join-Path $app 'host.mjs'
+          $node = Join-Path $app 'node.exe'
+          if (-not (Test-Path $node)) { $node = 'node' }
+          $proc = Start-Process -FilePath $node -ArgumentList "`"$hostjs`"" -WorkingDirectory $app -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\host.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\host.err.txt"
+          "host pid: $($proc.Id)"
+
+          function Shot([string]$url, [string]$out, [string]$label, [int]$budget) {
+            $browsers = @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe','C:\Program Files\Microsoft\Edge\Application\msedge.exe','C:\Program Files\Google\Chrome\Application\chrome.exe')
+            foreach ($b in $browsers) {
+              if (-not (Test-Path $b)) { continue }
+              foreach ($mode in @('--headless=new','--headless')) {
+                if (Test-Path $out) { return }
+                $prof = Join-Path $env:RUNNER_TEMP ("prof-" + [guid]::NewGuid().ToString('N'))
+                $bl = "$env:RUNNER_TEMP\browser-$label-$([guid]::NewGuid().ToString('N')).log"
+                $cargs = @($mode,'--disable-gpu','--no-sandbox','--no-first-run','--disable-extensions','--disable-dev-shm-usage',"--user-data-dir=$prof",'--hide-scrollbars','--window-size=1280,1000','--force-device-scale-factor=1','--run-all-compositor-stages-before-draw',"--virtual-time-budget=$budget",'--timeout=30000',"--screenshot=$out",$url)
+                $bp = Start-Process -FilePath $b -ArgumentList $cargs -Wait -PassThru -RedirectStandardOutput $bl -RedirectStandardError "$bl.err"
+                "shot[$label] $([System.IO.Path]::GetFileName($b)) $mode exit=$($bp.ExitCode) exists=$([bool](Test-Path $out))"
+              }
+            }
+          }
+
+          try {
+            $port = $null
+            for ($i = 0; $i -lt 60; $i++) {
+              Start-Sleep -Seconds 3
+              foreach ($p in 8787..8836) {
+                try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$p/__gate/api/state" -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { $port = $p; break } } catch { }
+              }
+              if ($port) { break }
+            }
+            if (Test-Path "$env:RUNNER_TEMP\host.out.txt") { "--- host stdout ---"; Get-Content "$env:RUNNER_TEMP\host.out.txt" -Tail 40 | Out-String | Write-Host }
+            if (-not $port) { Write-Error "the app host never answered on 8787-8836"; exit 1 }
+            $base = "http://127.0.0.1:$port"
+            $st = (Invoke-WebRequest -Uri "$base/__gate/api/state" -UseBasicParsing -TimeoutSec 10).Content
+            "GATE STATE: $st"
+            Set-Content -Path "$env:RUNNER_TEMP\gate-state.json" -Value $st -Encoding utf8
+            Shot "$base/" "$env:RUNNER_TEMP\activation-screen.png" 'activation' 20000
+
+            $codeUrl = "${{ inputs.code_url }}"
+            $waitMin = [int]"${{ inputs.wait_minutes }}"
+            $phone = "${{ inputs.act_phone }}"
+            $code = ''
+            if ($codeUrl -and $waitMin -gt 0) {
+              "waiting up to $waitMin minutes for a code at $codeUrl"
+              $deadline = (Get-Date).AddMinutes($waitMin)
+              while ((Get-Date) -lt $deadline) {
+                try {
+                  $c = (Invoke-WebRequest -Uri ($codeUrl + '?t=' + [DateTime]::UtcNow.Ticks) -UseBasicParsing -TimeoutSec 20).Content.Trim()
+                  if ($c -and ($c -notmatch 'PENDING') -and ($c.Length -ge 6) -and ($c.Length -le 40)) { $code = $c; break }
+                } catch { }
+                Start-Sleep -Seconds 15
+              }
+              "CODE RECEIVED: $([bool]$code)"
+            }
+            if ($code) {
+              $body = @{ phone = $phone; code = $code } | ConvertTo-Json
+              try {
+                $r = Invoke-WebRequest -Uri "$base/__gate/api/activate" -Method POST -Body $body -ContentType 'application/json' -UseBasicParsing -TimeoutSec 120
+                "ACTIVATE: $($r.StatusCode) $($r.Content)"
+              } catch {
+                "ACTIVATE FAILED: $_"
+                if ($_.ErrorDetails) { "ACTIVATE BODY: $($_.ErrorDetails.Message)" }
+              }
+              Start-Sleep -Seconds 5
+              $st2 = (Invoke-WebRequest -Uri "$base/__gate/api/state" -UseBasicParsing -TimeoutSec 20).Content
+              "GATE STATE AFTER: $st2"
+              Set-Content -Path "$env:RUNNER_TEMP\gate-state-after.json" -Value $st2 -Encoding utf8
+              $code2 = (Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 40).StatusCode
+              "app page status: $code2"
+              try { $appdom = Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 40; Set-Content -Path "$env:RUNNER_TEMP\app-dom.html" -Value $appdom.Content -Encoding utf8; "app page html bytes: $($appdom.Content.Length)"; "app page mentions 31.46: $($appdom.Content -match '31\.46')" } catch { "app page fetch failed: $_" }
+              Shot "$base/" "$env:RUNNER_TEMP\app-open.png" 'app' 30000
+              if (Test-Path "$env:RUNNER_TEMP\host.out.txt") { "--- host stdout after activation ---"; Get-Content "$env:RUNNER_TEMP\host.out.txt" -Tail 30 | Out-String | Write-Host }
+            }
+          }
+          finally {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Upload the evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: sho-trial-shots
+          path: |
+            ${{ runner.temp }}/activation-screen.png
+            ${{ runner.temp }}/app-open.png
+            ${{ runner.temp }}/gate-state.json
+            ${{ runner.temp }}/gate-state-after.json
+            ${{ runner.temp }}/app-dom.html
+            ${{ runner.temp }}/host.out.txt
+            ${{ runner.temp }}/host.err.txt
+          if-no-files-found: warn
+          retention-days: 3
