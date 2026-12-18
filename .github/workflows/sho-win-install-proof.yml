@@ -51,41 +51,6 @@ jobs:
           "installed under: $root"
           Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
 
-      - name: TEMP3 shortcut launch and window owner
-        if: always()
-        shell: pwsh
-        run: |
-          "TEMP3 start"
-          $desk = Join-Path $env:USERPROFILE 'Desktop'
-          $sm = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
-          $shell = New-Object -ComObject Shell.Application
-          $links = @(Get-ChildItem $desk, $sm -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Sho' })
-          foreach ($lnk in $links) {
-            $t = ''
-            try { $t = $shell.Namespace($lnk.DirectoryName).ParseName($lnk.Name).GetLink.Target.Path } catch { $t = 'ERR ' + $_.Exception.Message }
-            "LNK $($lnk.FullName) -> [$t]"
-          }
-          Get-CimInstance Win32_Process -Filter "Name='Sho Online.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-          Start-Sleep -Seconds 3
-          $d = $links | Where-Object { $_.FullName -like "$desk*" } | Select-Object -First 1
-          if (-not $d) { $d = $links | Select-Object -First 1 }
-          "LAUNCH $($d.FullName)"
-          Start-Process -FilePath $d.FullName
-          Start-Sleep -Seconds 40
-          Get-CimInstance Win32_Process -Filter "Name='Sho Online.exe' OR Name='chrome.exe' OR Name='msedge.exe'" | ForEach-Object { "PROC $($_.Name) pid=$($_.ProcessId)" }
-          Get-Process | Where-Object { $_.MainWindowTitle -ne '' } | ForEach-Object { "WIN proc=$($_.ProcessName) title=$($_.MainWindowTitle)" }
-          $log = Join-Path $env:APPDATA 'Sho Online\sho-log.txt'
-          if (Test-Path $log) { Get-Content $log -Tail 12 | ForEach-Object { "LOG| $_" } } else { "LOG missing" }
-          try { "LIVE " + (Invoke-WebRequest -Uri 'https://bel-app.nada3tia-1100.workers.dev/version.json' -UseBasicParsing -TimeoutSec 30).Content } catch { "LIVE fetch failed" }
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
-          $bmp = New-Object System.Drawing.Bitmap $vs.Width, $vs.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($vs.Left, $vs.Top, 0, 0, $bmp.Size)
-          $bmp.Save((Join-Path $env:RUNNER_TEMP 'windows-app.png'))
-          "SHOT saved"
-          "TEMP3 end"
-
       - name: Launch the app and prove the LAN server answers
         shell: pwsh
         run: |
