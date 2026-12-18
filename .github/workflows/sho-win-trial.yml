@@ -25,7 +25,7 @@ on:
         description: 'How long to wait for the code to appear'
         default: '45'
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -123,6 +123,17 @@ jobs:
             $st = (Invoke-WebRequest -Uri "$base/__gate/api/state" -UseBasicParsing -TimeoutSec 10).Content
             "GATE STATE: $st"
             Set-Content -Path "$env:RUNNER_TEMP\gate-state.json" -Value $st -Encoding utf8
+            # Publish the device code so the operator can read it while this job waits: the job log
+            # is not downloadable until the job ends, and the code binds to THIS machine only.
+            try {
+              $dev = ($st | ConvertFrom-Json).deviceCode
+              "device code: $dev"
+              $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$dev`n"))
+              $body = @{ message = "ci: device code for run $env:GITHUB_RUN_ID"; content = $b64; branch = "main" } | ConvertTo-Json
+              $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/.ci/device-code-$env:GITHUB_RUN_ID.txt"
+              Invoke-RestMethod -Uri $uri -Method Put -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } -Body $body -ContentType 'application/json' | Out-Null
+              "device code published to .ci/device-code-$env:GITHUB_RUN_ID.txt"
+            } catch { "device code publish failed: $_" }
             Shot "$base/" "$env:RUNNER_TEMP\activation-screen.png" 'activation' 20000
 
             $codeUrl = "${{ inputs.code_url }}"
