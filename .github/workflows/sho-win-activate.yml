@@ -1,8 +1,9 @@
 name: Sho Windows fresh install + activation
 # (18 Dec) A fresh install of the delivery installer on a clean Windows machine:
-# install, start the app, print the device code the activation screen shows, and (when a code is
-# supplied) activate it and prove the app opens on the installed version. No secrets here: the
-# code is a one-time activation code typed into the app, passed as a dispatch input.
+# install, fingerprint the payload, start the app, print the device code the activation screen
+# shows, screenshot that screen, and (when a code is supplied) activate it and prove the app
+# opens on the installed version. No secrets here: the code is a one-time activation code typed
+# into the app, passed as a dispatch input.
 on:
   workflow_dispatch:
     inputs:
@@ -27,6 +28,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+
       - name: Download the installer under test
         shell: pwsh
         run: |
@@ -40,12 +42,13 @@ jobs:
           "md5: $md5"
           $want = "${{ inputs.expected_md5 }}"
           if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
+
       - name: Silent install
         shell: pwsh
         run: |
           $p = Start-Process -FilePath "$env:RUNNER_TEMP\setup.exe" -ArgumentList '/S' -PassThru
           $done = $p.WaitForExit(600000)
-          if (-not $done) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Write-Error "installer did not finish" }
+          if (-not $done) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Write-Error "installer did not finish"; exit 1 }
           "installer exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { Write-Error "silent install failed (exit $($p.ExitCode))"; exit 1 }
           $root = $null
@@ -58,29 +61,23 @@ jobs:
           if (-not $root) {
             "no Sho install dir found; what is under Programs:"
             Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name)" }
-            "uninstall keys:"
-            Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match 'Sho' } | ForEach-Object { "  $($_.PSChildName)" }
             Write-Error "install dir missing"; exit 1
           }
           "installed under: $root"
+          "SHO_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
+
       - name: What the installer put down
         shell: pwsh
         run: |
-          $root = $null
-          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShoOffline' -ErrorAction SilentlyContinue
-          if ($reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
-          if (-not $root) {
-            $c = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Sho[ _-]?Offline$' } | Select-Object -First 1
-            if ($c) { $root = $c.FullName }
-          }
+          $root = $env:SHO_ROOT
           $h = Get-ChildItem $root -Recurse -Filter 'host.mjs' -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $h) { Write-Error "no host.mjs under $root"; Get-ChildItem $root -Recurse -Depth 2 | ForEach-Object { "  $($_.FullName)" }; exit 1 }
+          if (-not $h) { Write-Error "no host.mjs under $root"; exit 1 }
           $app = $h.Directory.FullName
-          "install root: $root"
           "app dir: $app"
-          Get-ChildItem $app | Select-Object -First 20 | ForEach-Object { "  $($_.Name)" }
-          foreach ($rel in @('app\dist\index.html','app\worker.js','app\dist\version.json','host.mjs')) {
+          "SHO_APP=$app" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Get-ChildItem $app | Select-Object -First 25 | ForEach-Object { "  $($_.Name)" }
+          foreach ($rel in @('app\dist\index.html','app\worker.js','app\dist\version.json','host.mjs','gate.html')) {
             $f = Join-Path $app $rel
             if (Test-Path $f) { "  ${rel} md5=$((Get-FileHash $f -Algorithm MD5).Hash.ToLower()) bytes=$((Get-Item $f).Length)" } else { "  ${rel}: MISSING" }
           }
@@ -99,87 +96,88 @@ jobs:
             $t = Get-Content $w -Raw
             "worker.js key markers: hR7Y=$([regex]::Matches($t,'hR7Y').Count) U7H8=$([regex]::Matches($t,'U7H8').Count)"
           }
-      - name: Start the app host
+
+      # The app host is a child process of the step that starts it, and GitHub Actions kills a
+      # step's process tree when the step ends. So start the host, read the gate, screenshot and
+      # activate all inside this one step.
+      - name: Run the app, read the activation screen, activate
         shell: pwsh
         run: |
-          $root = $null
-          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShoOffline' -ErrorAction SilentlyContinue
-          if ($reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
-          if (-not $root) {
-            $c = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Sho[ _-]?Offline$' } | Select-Object -First 1
-            if ($c) { $root = $c.FullName }
-          }
-          $h = Get-ChildItem $root -Recurse -Filter 'host.mjs' -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $h) { Write-Error "no host.mjs under $root"; Get-ChildItem $root -Recurse -Depth 2 | ForEach-Object { "  $($_.FullName)" }; exit 1 }
-          $app = $h.Directory.FullName
+          $app = $env:SHO_APP
           $hostjs = Join-Path $app 'host.mjs'
           $node = Join-Path $app 'node.exe'
           if (-not (Test-Path $node)) { $node = 'node' }
           "host: $hostjs"
           "node: $node"
-          Start-Process -FilePath $node -ArgumentList "`"$hostjs`"" -WorkingDirectory (Split-Path $hostjs) -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\host.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\host.err.txt" | Out-Null
-          $port = $null
-          for ($i = 0; $i -lt 60; $i++) {
-            Start-Sleep -Seconds 3
-            foreach ($p in 8787..8836) {
-              try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$p/__gate/api/state" -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { $port = $p; break } } catch { }
-            }
-            if ($port) { break }
-          }
-          "--- host stdout ---"; if (Test-Path "$env:RUNNER_TEMP\host.out.txt") { Get-Content "$env:RUNNER_TEMP\host.out.txt" -Tail 40 | Out-String | Write-Host }
-          "--- host stderr ---"; if (Test-Path "$env:RUNNER_TEMP\host.err.txt") { Get-Content "$env:RUNNER_TEMP\host.err.txt" -Tail 40 | Out-String | Write-Host }
-          if (-not $port) { Write-Error "the app host never answered on 8787-8836"; exit 1 }
-          "host port: $port"
-          "SHO_PORT=$port" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          $st = (Invoke-WebRequest -Uri "http://127.0.0.1:$port/__gate/api/state" -UseBasicParsing -TimeoutSec 10).Content
-          "GATE STATE: $st"
-          Set-Content -Path "$env:RUNNER_TEMP\gate-state.json" -Value $st
-      - name: Screenshot the activation screen
-        if: always()
-        shell: pwsh
-        run: |
-          $url = "http://127.0.0.1:$($env:SHO_PORT)/"
-          $out = Join-Path $env:RUNNER_TEMP 'activation-screen.png'
-          $browsers = @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe','C:\Program Files\Microsoft\Edge\Application\msedge.exe','C:\Program Files\Google\Chrome\Application\chrome.exe')
-          foreach ($b in $browsers) {
-            if (-not (Test-Path $b)) { continue }
-            foreach ($mode in @('--headless=new','--headless')) {
-              if (Test-Path $out) { break }
-              $prof = Join-Path $env:RUNNER_TEMP ("prof-" + [guid]::NewGuid().ToString('N'))
-              "trying: $b $mode"
-              & $b @($mode,'--disable-gpu','--no-sandbox','--no-first-run','--disable-extensions','--disable-dev-shm-usage',"--user-data-dir=$prof",'--hide-scrollbars','--window-size=1280,1000','--force-device-scale-factor=1','--run-all-compositor-stages-before-draw','--virtual-time-budget=20000',"--screenshot=$out",$url) *> "$env:RUNNER_TEMP\edge.log"
-              Start-Sleep -Seconds 1
-              "  exit=$LASTEXITCODE exists=$([bool](Test-Path $out))"
+          $proc = Start-Process -FilePath $node -ArgumentList "`"$hostjs`"" -WorkingDirectory $app -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\host.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\host.err.txt"
+          "host pid: $($proc.Id)"
+
+          function Shot([string]$url, [string]$out, [string]$label, [int]$budget) {
+            $browsers = @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe','C:\Program Files\Microsoft\Edge\Application\msedge.exe','C:\Program Files\Google\Chrome\Application\chrome.exe')
+            foreach ($b in $browsers) {
+              if (-not (Test-Path $b)) { continue }
+              foreach ($mode in @('--headless=new','--headless')) {
+                if (Test-Path $out) { return }
+                $prof = Join-Path $env:RUNNER_TEMP ("prof-" + [guid]::NewGuid().ToString('N'))
+                $bl = "$env:RUNNER_TEMP\browser-$label-$([guid]::NewGuid().ToString('N')).log"
+                $cargs = @($mode,'--disable-gpu','--no-sandbox','--no-first-run','--disable-extensions','--disable-dev-shm-usage',"--user-data-dir=$prof",'--hide-scrollbars','--window-size=1280,1000','--force-device-scale-factor=1','--run-all-compositor-stages-before-draw',"--virtual-time-budget=$budget",'--timeout=30000',"--screenshot=$out",$url)
+                $bp = Start-Process -FilePath $b -ArgumentList $cargs -Wait -PassThru -RedirectStandardOutput $bl -RedirectStandardError "$bl.err"
+                "shot[$label] $([System.IO.Path]::GetFileName($b)) $mode exit=$($bp.ExitCode) exists=$([bool](Test-Path $out))"
+                if (-not (Test-Path $out)) {
+                  "  --- browser stderr ---"
+                  if (Test-Path "$bl.err") { Get-Content "$bl.err" -Tail 10 | Out-String | Write-Host }
+                }
+              }
             }
           }
-          "--- browser log ---"; if (Test-Path "$env:RUNNER_TEMP\edge.log") { Get-Content "$env:RUNNER_TEMP\edge.log" -Tail 25 | Out-String | Write-Host }
-          try { $dom = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 20; Set-Content -Path "$env:RUNNER_TEMP\gate-dom.html" -Value $dom.Content -Encoding utf8; "gate html bytes: $($dom.Content.Length)" } catch { "gate html fetch failed: $_" }
-          if (Test-Path $out) { "saved: $out ($((Get-Item $out).Length) bytes)" } else { Write-Host 'no screenshot produced' }
-      - name: Activate with the supplied code
-        if: ${{ inputs.act_code != '' }}
-        shell: pwsh
-        run: |
-          $body = @{ phone = "${{ inputs.act_phone }}"; code = "${{ inputs.act_code }}" } | ConvertTo-Json
-          $r = Invoke-WebRequest -Uri "http://127.0.0.1:$($env:SHO_PORT)/__gate/api/activate" -Method POST -Body $body -ContentType 'application/json' -UseBasicParsing -TimeoutSec 60
-          "ACTIVATE: $($r.StatusCode) $($r.Content)"
-          $st = (Invoke-WebRequest -Uri "http://127.0.0.1:$($env:SHO_PORT)/__gate/api/state" -UseBasicParsing -TimeoutSec 15).Content
-          "GATE STATE AFTER: $st"
-      - name: Prove the app opens on the installed version
-        if: ${{ inputs.act_code != '' }}
-        shell: pwsh
-        run: |
-          $out = Join-Path $env:RUNNER_TEMP 'app-open.png'
-          $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-          if (-not (Test-Path $edge)) { $edge = 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' }
-          $code = (Invoke-WebRequest -Uri "http://127.0.0.1:$($env:SHO_PORT)/" -UseBasicParsing -TimeoutSec 20).StatusCode
-          "app page status: $code"
-          if (Test-Path $edge) {
-            $prof = Join-Path $env:RUNNER_TEMP 'edge-profile2'
-            & $edge @('--headless','--disable-gpu','--no-sandbox','--no-first-run',"--user-data-dir=$prof",'--hide-scrollbars','--window-size=1400,900','--virtual-time-budget=25000',"--screenshot=$out","http://127.0.0.1:$($env:SHO_PORT)/") *> "$env:RUNNER_TEMP\edge2.log"
-            Start-Sleep -Seconds 2
+
+          try {
+            $port = $null
+            for ($i = 0; $i -lt 60; $i++) {
+              Start-Sleep -Seconds 3
+              foreach ($p in 8787..8836) {
+                try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$p/__gate/api/state" -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { $port = $p; break } } catch { }
+              }
+              if ($port) { break }
+            }
+            "--- host stdout ---"; if (Test-Path "$env:RUNNER_TEMP\host.out.txt") { Get-Content "$env:RUNNER_TEMP\host.out.txt" -Tail 40 | Out-String | Write-Host }
+            "--- host stderr ---"; if (Test-Path "$env:RUNNER_TEMP\host.err.txt") { Get-Content "$env:RUNNER_TEMP\host.err.txt" -Tail 40 | Out-String | Write-Host }
+            if (-not $port) { Write-Error "the app host never answered on 8787-8836"; exit 1 }
+            "host port: $port"
+            $base = "http://127.0.0.1:$port"
+            $st = (Invoke-WebRequest -Uri "$base/__gate/api/state" -UseBasicParsing -TimeoutSec 10).Content
+            "GATE STATE: $st"
+            Set-Content -Path "$env:RUNNER_TEMP\gate-state.json" -Value $st -Encoding utf8
+
+            # the activation screen exactly as the customer sees it
+            Shot "$base/" "$env:RUNNER_TEMP\activation-screen.png" 'activation' 20000
+            try { $dom = Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 20; Set-Content -Path "$env:RUNNER_TEMP\activation-dom.html" -Value $dom.Content -Encoding utf8; "activation page html bytes: $($dom.Content.Length)" } catch { "activation page fetch failed: $_" }
+
+            if ("${{ inputs.act_code }}" -ne '') {
+              $body = @{ phone = "${{ inputs.act_phone }}"; code = "${{ inputs.act_code }}" } | ConvertTo-Json
+              try {
+                $r = Invoke-WebRequest -Uri "$base/__gate/api/activate" -Method POST -Body $body -ContentType 'application/json' -UseBasicParsing -TimeoutSec 90
+                "ACTIVATE: $($r.StatusCode) $($r.Content)"
+              } catch {
+                "ACTIVATE FAILED: $_"
+                if ($_.ErrorDetails) { "ACTIVATE BODY: $($_.ErrorDetails.Message)" }
+              }
+              Start-Sleep -Seconds 3
+              $st2 = (Invoke-WebRequest -Uri "$base/__gate/api/state" -UseBasicParsing -TimeoutSec 15).Content
+              "GATE STATE AFTER: $st2"
+              Set-Content -Path "$env:RUNNER_TEMP\gate-state-after.json" -Value $st2 -Encoding utf8
+              $code = (Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 30).StatusCode
+              "app page status: $code"
+              try { $appdom = Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 30; Set-Content -Path "$env:RUNNER_TEMP\app-dom.html" -Value $appdom.Content -Encoding utf8; "app page html bytes: $($appdom.Content.Length)"; "app page mentions 31.46: $($appdom.Content -match '31\.46')" } catch { "app page fetch failed: $_" }
+              Shot "$base/" "$env:RUNNER_TEMP\app-open.png" 'app' 30000
+            }
           }
-          if (Test-Path $out) { "saved: $out ($((Get-Item $out).Length) bytes)" } else { Write-Host 'no app screenshot produced' }
-      - name: Upload the screenshots
+          finally {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            Get-Process | Where-Object { $_.ProcessName -match 'Sho|node' } | Select-Object ProcessName, Id | Format-Table | Out-String | Write-Host
+          }
+
+      - name: Upload the evidence
         if: always()
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -189,7 +187,9 @@ jobs:
             ${{ runner.temp }}/activation-screen.png
             ${{ runner.temp }}/app-open.png
             ${{ runner.temp }}/gate-state.json
-            ${{ runner.temp }}/gate-dom.html
+            ${{ runner.temp }}/gate-state-after.json
+            ${{ runner.temp }}/activation-dom.html
+            ${{ runner.temp }}/app-dom.html
             ${{ runner.temp }}/host.out.txt
             ${{ runner.temp }}/host.err.txt
           if-no-files-found: warn
