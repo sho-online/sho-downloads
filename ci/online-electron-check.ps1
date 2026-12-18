@@ -7,6 +7,28 @@ New-Item -ItemType Directory -Force dl, shots | Out-Null
 Add-Type -Path (Join-Path $PWD 'ci\winlist.cs')
 Add-Type -AssemblyName System.Drawing
 
+function ShotWindow([int64]$hwnd, $name) {
+  try {
+    Add-Type -AssemblyName System.Drawing
+    $h = [IntPtr]$hwnd
+    [void][W]::ShowWindow($h, 9)
+    [void][W]::SetForegroundWindow($h)
+    Start-Sleep -Milliseconds 1500
+    $r = New-Object W+RECT
+    [void][W]::GetWindowRect($h, [ref]$r)
+    $w = $r.R - $r.L; $ht = $r.B - $r.T
+    if ($w -le 0 -or $ht -le 0) { "CAPTURE bad rect"; return }
+    $bmp = New-Object System.Drawing.Bitmap $w, $ht
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $hdc = $g.GetHdc()
+    $ok = [W]::PrintWindow($h, $hdc, 2)
+    $g.ReleaseHdc($hdc)
+    $bmp.Save((Join-Path $PWD "shots\$name"), [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+    "CAPTURE shots/$name ok=$ok ${w}x${ht}"
+  } catch { "CAPTURE failed: $($_.Exception.Message)" }
+}
+
 function Shot($name) {
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -40,8 +62,11 @@ try {
   $p = Start-Process -FilePath dl\online-app.exe -ArgumentList '/S' -PassThru
   if (-not $p.WaitForExit(600000)) { "INSTALL still running after 10 min"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } else { "INSTALL exit=$($p.ExitCode)" }
   Start-Sleep -Seconds 6
-  foreach ($r in @((Join-Path $env:LOCALAPPDATA 'Programs'), $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA)) {
-    if ($r -and (Test-Path $r)) { Get-ChildItem $r -Recurse -Depth 2 -Filter 'Sho Online.exe' -ErrorAction SilentlyContinue | ForEach-Object { "INST exe=$($_.FullName) bytes=$($_.Length)" } }
+  foreach ($k in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall')) {
+    if (Test-Path $k) { Get-ChildItem $k -ErrorAction SilentlyContinue | ForEach-Object { $pp = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue; if ($pp.DisplayName -match 'Sho') { "REG $($pp.DisplayName) loc=$($pp.InstallLocation) uninstall=$($pp.UninstallString)" } } }
+  }
+  foreach ($r in @((Join-Path $env:LOCALAPPDATA 'Programs'), $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA, 'C:\')) {
+    if ($r -and (Test-Path $r)) { Get-ChildItem $r -Recurse -Depth 4 -Filter 'Sho Online.exe' -ErrorAction SilentlyContinue | ForEach-Object { "INST exe=$($_.FullName) bytes=$($_.Length)" } }
   }
 } catch { "INSTALL failed: $($_.Exception.Message)" }
 
@@ -61,7 +86,7 @@ if ($exe) {
   if ($win) {
     $hwnd = [int64]($win.Split('|')[0])
     "CAPTURE app window: $win"
-    "CAPTURE result: " + [W]::ShotWindow($hwnd, (Join-Path $PWD 'shots\2-app-window-print.png'))
+    ShotWindow $hwnd '2-app-window-print.png'
   } else { "CAPTURE no Sho Online window in the list" }
   "--- the app's own log"
   $log = Join-Path $env:APPDATA 'Sho Online\sho-log.txt'

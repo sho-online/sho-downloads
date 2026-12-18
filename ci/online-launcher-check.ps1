@@ -7,6 +7,28 @@ New-Item -ItemType Directory -Force dl, ex, shots | Out-Null
 Add-Type -Path (Join-Path $PWD 'ci\winlist.cs')
 Add-Type -AssemblyName System.Drawing
 
+function ShotWindow([int64]$hwnd, $name) {
+  try {
+    Add-Type -AssemblyName System.Drawing
+    $h = [IntPtr]$hwnd
+    [void][W]::ShowWindow($h, 9)
+    [void][W]::SetForegroundWindow($h)
+    Start-Sleep -Milliseconds 1500
+    $r = New-Object W+RECT
+    [void][W]::GetWindowRect($h, [ref]$r)
+    $w = $r.R - $r.L; $ht = $r.B - $r.T
+    if ($w -le 0 -or $ht -le 0) { "CAPTURE bad rect"; return }
+    $bmp = New-Object System.Drawing.Bitmap $w, $ht
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $hdc = $g.GetHdc()
+    $ok = [W]::PrintWindow($h, $hdc, 2)
+    $g.ReleaseHdc($hdc)
+    $bmp.Save((Join-Path $PWD "shots\$name"), [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+    "CAPTURE shots/$name ok=$ok ${w}x${ht}"
+  } catch { "CAPTURE failed: $($_.Exception.Message)" }
+}
+
 function Shot($name) {
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -92,7 +114,7 @@ if ($vbs) {
   if ($win) {
     $hwnd = [int64]($win.Split('|')[0])
     "CAPTURE chrome window $win"
-    "CAPTURE result: " + [W]::ShotWindow($hwnd, (Join-Path $PWD 'shots\2-chrome-window.png'))
+    ShotWindow $hwnd '2-chrome-window.png'
   } else { "CAPTURE no chrome window found to print" }
 } else { "VBS NOT INSTALLED - cannot run it" }
 

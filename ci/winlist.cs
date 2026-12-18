@@ -25,19 +25,4 @@ public class W {
     }, IntPtr.Zero);
     return o;
   }
-  public static string ShotWindow(long hwnd, string path) {
-    IntPtr h = new IntPtr(hwnd);
-    ShowWindow(h, 9); SetForegroundWindow(h); System.Threading.Thread.Sleep(1500);
-    RECT r; GetWindowRect(h, out r);
-    int w = r.R - r.L, ht = r.B - r.T;
-    if (w <= 0 || ht <= 0) return "bad window rect";
-    using (var bmp = new System.Drawing.Bitmap(w, ht))
-    using (var g = System.Drawing.Graphics.FromImage(bmp)) {
-      IntPtr hdc = g.GetHdc();
-      bool ok = PrintWindow(h, hdc, 2);
-      g.ReleaseHdc(hdc);
-      bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
-      return ok ? "PrintWindow ok " + w + "x" + ht : "PrintWindow returned false";
-    }
-  }
 }
