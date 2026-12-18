@@ -85,6 +85,8 @@ jobs:
 
       - name: Run the app, wait for the code, activate
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $app = $env:SHO_APP
           $hostjs = Join-Path $app 'host.mjs'
@@ -125,15 +127,17 @@ jobs:
             Set-Content -Path "$env:RUNNER_TEMP\gate-state.json" -Value $st -Encoding utf8
             # Publish the device code so the operator can read it while this job waits: the job log
             # is not downloadable until the job ends, and the code binds to THIS machine only.
+            # A check-run annotation is readable through the API mid-run; the file is a fallback.
+            $dev = ($st | ConvertFrom-Json).deviceCode
+            "device code: $dev"
+            Write-Host "::notice title=sho-device-code::$dev"
             try {
-              $dev = ($st | ConvertFrom-Json).deviceCode
-              "device code: $dev"
               $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$dev`n"))
-              $body = @{ message = "ci: device code for run $env:GITHUB_RUN_ID"; content = $b64; branch = "main" } | ConvertTo-Json
-              $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/.ci/device-code-$env:GITHUB_RUN_ID.txt"
-              Invoke-RestMethod -Uri $uri -Method Put -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" } -Body $body -ContentType 'application/json' | Out-Null
+              $payload = @{ message = "ci: device code for run $env:GITHUB_RUN_ID"; content = $b64; branch = "main" } | ConvertTo-Json -Compress
+              $payload | Out-File "$env:RUNNER_TEMP\dc.json" -Encoding utf8 -NoNewline
+              gh api --method PUT "repos/$env:GITHUB_REPOSITORY/contents/.ci/device-code-$env:GITHUB_RUN_ID.txt" --input "$env:RUNNER_TEMP\dc.json" | Out-Null
               "device code published to .ci/device-code-$env:GITHUB_RUN_ID.txt"
-            } catch { "device code publish failed: $_" }
+            } catch { "device code file publish failed (the annotation above still carries it)" }
             Shot "$base/" "$env:RUNNER_TEMP\activation-screen.png" 'activation' 20000
 
             $codeUrl = "${{ inputs.code_url }}"
