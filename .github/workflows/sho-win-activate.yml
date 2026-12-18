@@ -86,6 +86,19 @@ jobs:
           }
           $ver = Join-Path $app 'app\dist\version.json'
           if (Test-Path $ver) { "installed version.json: $(Get-Content $ver -Raw)" }
+          $cfg = Get-ChildItem $app -Recurse -Filter 'sho.config.json' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($cfg) {
+            "config: $($cfg.FullName)"
+            $c = Get-Content $cfg.FullName -Raw | ConvertFrom-Json
+            "config serverUrl: $($c.serverUrl)"
+            "config updateChannel: $($c.updateChannel)"
+            if ($c.signPublicKey) { "config signPublicKey: $($c.signPublicKey.Substring(0,[Math]::Min(10,$c.signPublicKey.Length)))..." }
+          } else { "sho.config.json: MISSING" }
+          $w = Join-Path $app 'app\worker.js'
+          if (Test-Path $w) {
+            $t = Get-Content $w -Raw
+            "worker.js key markers: hR7Y=$([regex]::Matches($t,'hR7Y').Count) U7H8=$([regex]::Matches($t,'U7H8').Count)"
+          }
       - name: Start the app host
         shell: pwsh
         run: |
@@ -125,14 +138,22 @@ jobs:
         if: always()
         shell: pwsh
         run: |
+          $url = "http://127.0.0.1:$($env:SHO_PORT)/"
           $out = Join-Path $env:RUNNER_TEMP 'activation-screen.png'
-          $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
-          if (-not (Test-Path $edge)) { $edge = 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' }
-          if (Test-Path $edge) {
-            $prof = Join-Path $env:RUNNER_TEMP 'edge-profile'
-            & $edge @('--headless','--disable-gpu','--no-sandbox','--no-first-run',"--user-data-dir=$prof",'--hide-scrollbars','--window-size=1280,900','--virtual-time-budget=15000',"--screenshot=$out","http://127.0.0.1:$($env:SHO_PORT)/") *> "$env:RUNNER_TEMP\edge.log"
-            Start-Sleep -Seconds 2
+          $browsers = @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe','C:\Program Files\Microsoft\Edge\Application\msedge.exe','C:\Program Files\Google\Chrome\Application\chrome.exe')
+          foreach ($b in $browsers) {
+            if (-not (Test-Path $b)) { continue }
+            foreach ($mode in @('--headless=new','--headless')) {
+              if (Test-Path $out) { break }
+              $prof = Join-Path $env:RUNNER_TEMP ("prof-" + [guid]::NewGuid().ToString('N'))
+              "trying: $b $mode"
+              & $b @($mode,'--disable-gpu','--no-sandbox','--no-first-run','--disable-extensions','--disable-dev-shm-usage',"--user-data-dir=$prof",'--hide-scrollbars','--window-size=1280,1000','--force-device-scale-factor=1','--run-all-compositor-stages-before-draw','--virtual-time-budget=20000',"--screenshot=$out",$url) *> "$env:RUNNER_TEMP\edge.log"
+              Start-Sleep -Seconds 1
+              "  exit=$LASTEXITCODE exists=$([bool](Test-Path $out))"
+            }
           }
+          "--- browser log ---"; if (Test-Path "$env:RUNNER_TEMP\edge.log") { Get-Content "$env:RUNNER_TEMP\edge.log" -Tail 25 | Out-String | Write-Host }
+          try { $dom = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 20; Set-Content -Path "$env:RUNNER_TEMP\gate-dom.html" -Value $dom.Content -Encoding utf8; "gate html bytes: $($dom.Content.Length)" } catch { "gate html fetch failed: $_" }
           if (Test-Path $out) { "saved: $out ($((Get-Item $out).Length) bytes)" } else { Write-Host 'no screenshot produced' }
       - name: Activate with the supplied code
         if: ${{ inputs.act_code != '' }}
@@ -167,5 +188,9 @@ jobs:
           path: |
             ${{ runner.temp }}/activation-screen.png
             ${{ runner.temp }}/app-open.png
+            ${{ runner.temp }}/gate-state.json
+            ${{ runner.temp }}/gate-dom.html
+            ${{ runner.temp }}/host.out.txt
+            ${{ runner.temp }}/host.err.txt
           if-no-files-found: warn
           retention-days: 1
