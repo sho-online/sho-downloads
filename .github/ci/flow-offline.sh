@@ -49,6 +49,20 @@ apicall() {
 page_text() { EXPR='document.body.innerText' node /tmp/cdp/eval.mjs 2>/dev/null || true; }
 ev() { EXPR="$1" node /tmp/cdp/eval.mjs 2>/dev/null || true; }
 
+echo "== 0. the emulator must be really up before anything is judged"
+adb wait-for-device
+BOOT=""
+for i in $(seq 1 90); do
+  BOOT=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+  [ "$BOOT" = "1" ] && break
+  sleep 5
+done
+echo "sys.boot_completed=[$BOOT] after $((i*5))s"
+if [ "$BOOT" != "1" ]; then echo "FAIL: the emulator never finished booting"; exit 1; fi
+echo "--- webview package ---"
+adb shell pm path com.google.android.webview || echo "pm path failed"
+adb shell dumpsys webviewupdate 2>/dev/null | head -12 || true
+
 echo "== 1. install and launch the offline app"
 adb uninstall $PKG >/dev/null 2>&1 || true
 adb install -r offline.apk || { echo "FAIL: install"; exit 1; }
