@@ -62,6 +62,8 @@ if [ "$BOOT" != "1" ]; then echo "FAIL: the emulator never finished booting"; ex
 echo "--- webview package ---"
 adb shell pm path com.google.android.webview || echo "pm path failed"
 adb shell dumpsys webviewupdate 2>/dev/null | head -12 || true
+# the emulator keeps working for a while after boot_completed; let it settle before the app starts
+sleep 60
 
 echo "== 1. install and launch the offline app"
 adb uninstall $PKG >/dev/null 2>&1 || true
