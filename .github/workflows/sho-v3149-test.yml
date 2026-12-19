@@ -1,0 +1,212 @@
+name: Sho v31.49 licence checks (temporary)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: download the installer under test
+        shell: pwsh
+        run: |
+          $u = 'https://github.com/sho-online/sho-downloads/releases/download/v3149-ci/Sho-Offline-Setup-one-ci.exe'
+          Invoke-WebRequest -Uri $u -OutFile "$env:RUNNER_TEMP\setup.exe" -UseBasicParsing -TimeoutSec 900
+          "md5: " + (Get-FileHash "$env:RUNNER_TEMP\setup.exe" -Algorithm MD5).Hash.ToLower()
+
+      - name: silent install
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\setup.exe" -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(600000)) { Write-Error 'installer did not finish'; exit 1 }
+          "exit code: $($p.ExitCode)"
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Sho Offline'
+          if (-not (Test-Path (Join-Path $dir 'host.mjs'))) { Write-Error "host.mjs missing in $dir"; exit 1 }
+          "installed to $dir"
+
+      - name: six licence checks
+        shell: pwsh
+        env:
+          SHO_TEST_KEY: '{"priv": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg0r10IQZ8BxDhxK+Tv02kCal5aZdRRNu9QS1BzSzRw/yhRANCAATedfpB3g0JOAHMKGF4nKA5WbXE82zw5Ayk7du6ohBRbXzZrPClsktZssHOs9Jo6SqeV+GfTAu9TBo13bT0SrNH", "pub": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3nX6Qd4NCTgBzChheJygOVm1xPNs8OQMpO3buqIQUW182azwpbJLWbLBzrPSaOkqnlfhn0wLvUwaNd209EqzRw=="}'
+        run: |
+          @'
+// Six checks on the installed Windows build, against a licence server we control.
+// No Sho source here: it drives the installed app over HTTP and edits its config.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import os from 'node:os';
+
+const KEY = JSON.parse(process.env.SHO_TEST_KEY);
+const kp = crypto.createPrivateKey({ key: Buffer.from(KEY.priv, 'base64'), format: 'der', type: 'pkcs8' });
+const b64u = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const sign = o => { const d = Buffer.from(JSON.stringify(o), 'utf8'); return 'v3.' + b64u(d) + '.' + b64u(crypto.sign('sha256', d, { key: kp, dsaEncoding: 'ieee-p1363' })); };
+
+const INSTALL = path.join(process.env.LOCALAPPDATA, 'Programs', 'Sho Offline');
+const TMP = process.env.RUNNER_TEMP || os.tmpdir();
+const DATA = path.join(TMP, 'shodata');
+const MODE = path.join(TMP, 'mode.json');
+const PORT = 8951, MOCK = 8952;
+const results = [];
+const say = m => { console.log(m); };
+
+function mode() { try { return JSON.parse(fs.readFileSync(MODE, 'utf8')); } catch { return {}; } }
+function setMode(o) { fs.writeFileSync(MODE, JSON.stringify(o)); }
+
+function blobFor(dev, m) {
+  const dueH = m.due_h == null ? 168 : Number(m.due_h);
+  const graceH = m.grace_h == null ? 216 : Number(m.grace_h);
+  return sign({ v: 3, device: dev, issued: new Date().toISOString(),
+    expires: new Date(Date.now() + 365 * 864e5).toISOString(),
+    due: new Date(Date.now() + dueH * 36e5).toISOString(),
+    grace: new Date(Date.now() + graceH * 36e5).toISOString(),
+    customer: 'WIN-TEST' });
+}
+
+// the licence server the app will talk to
+const mock = http.createServer((rq, rs) => {
+  let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
+    const send = o => { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify(o)); };
+    let j = {}; try { j = JSON.parse(b); } catch { }
+    const m = mode();
+    if (m.status && m.status !== 'active') return send({ status: m.status, reason: m.reason || null });
+    if (rq.url === '/api/license/activate' || rq.url === '/api/offline-activate') return send({ ok: true, status: 'active', blob: blobFor(j.fpHash || j.device, m) });
+    if (rq.url === '/api/checkin') return send({ status: 'active', blob: blobFor(j.fpHash || j.device, m), linked_removed: m.linked_removed || [] });
+    if (rq.url === '/') { rs.writeHead(200); rs.end('ok'); return; }
+    rs.writeHead(404); rs.end('{}');
+  });
+});
+
+function http_req(url, { body, token, method } = {}) {
+  return new Promise(res => {
+    const u = new URL(url);
+    const d = body ? JSON.stringify(body) : null;
+    const q = http.request({ host: u.hostname, port: u.port, path: u.pathname + u.search,
+      method: method || (d ? 'POST' : 'GET'), timeout: 20000,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(d ? { 'Content-Length': Buffer.byteLength(d) } : {}) } }, r => {
+      const c = []; r.on('data', x => c.push(x)); r.on('end', () => res({ s: r.statusCode, b: Buffer.concat(c).toString('utf8') }));
+    });
+    q.on('timeout', () => { q.destroy(); res({ s: 0, b: 'timeout' }); });
+    q.on('error', e => res({ s: 0, b: String(e.message) }));
+    if (d) q.end(d); else q.end();
+  });
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let host = null;
+
+async function startHost() {
+  const env = { ...process.env, SHO_DATA_DIR: DATA, SHO_PORT: String(PORT), SHO_FP_NO_HARDWARE: '1' };
+  host = spawn(path.join(INSTALL, 'node.exe'), [path.join(INSTALL, 'host.mjs')], { cwd: INSTALL, env });
+  host.stdout.on('data', d => process.stdout.write(String(d)));
+  host.stderr.on('data', d => process.stderr.write(String(d)));
+  for (let i = 0; i < 120; i++) {
+    const r = await http_req('http://127.0.0.1:' + PORT + '/__gate/api/state');
+    if (r.s === 200) return JSON.parse(r.b);
+    await sleep(500);
+  }
+  throw new Error('the host never answered');
+}
+async function stopHost() {
+  if (!host) return;
+  try { host.kill('SIGKILL'); } catch { }
+  host = null;
+  for (let i = 0; i < 40; i++) {
+    const r = await http_req('http://127.0.0.1:' + PORT + '/__gate/api/state');
+    if (r.s === 0) return;
+    await sleep(250);
+  }
+}
+const state = async () => JSON.parse((await http_req('http://127.0.0.1:' + PORT + '/__gate/api/state')).b);
+function check(name, ok, detail) {
+  results.push({ name, ok, detail });
+  say((ok ? 'PASS  ' : 'FAIL  ') + name + '  ' + (detail == null ? '' : detail));
+}
+const lanip = () => (Object.values(os.networkInterfaces()).flat().filter(x => x && x.family === 'IPv4' && !x.internal)[0] || {}).address;
+
+(async () => {
+  await new Promise(r => mock.listen(MOCK, '127.0.0.1', r));
+  // point the installed app at our licence server
+  const cfgPath = path.join(INSTALL, 'sho.config.json');
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+  cfg.serverUrl = 'http://127.0.0.1:' + MOCK;
+  cfg.port = PORT; cfg.lan = true;
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+  fs.rmSync(DATA, { recursive: true, force: true });
+  setMode({ due_h: 168, grace_h: 216, status: 'active' });
+
+  let st = await startHost();
+  check('the app starts unlicensed', st.state === 'no_license', 'state=' + st.state);
+
+  // 1. activation
+  let r = await http_req('http://127.0.0.1:' + PORT + '/__gate/api/activate', { body: { phone: '01090926213', code: 'X-1' } });
+  st = await state();
+  const dueDays = Math.round((Date.parse(st.due) - Date.now()) / 864e5);
+  const graceDays = Math.round((Date.parse(st.grace) - Date.now()) / 864e5);
+  check('1 activation with a code', st.state === 'active', 'state=' + st.state);
+  check('1 window is 7 days + 2 grace', dueDays === 7 && graceDays === 9, 'due=+' + dueDays + 'd grace=+' + graceDays + 'd');
+
+  // 2. linking a device
+  const idn = st.shortCode.replace(/-/g, '').toUpperCase();
+  const devA = 'LNK-AAAA-1111', devB = 'LNK-BBBB-2222';
+  const pairA = sign({ typ: 'pair', dev: devA, exp: Date.now() + 36e5 });
+  const pairB = sign({ typ: 'pair', dev: devB, exp: Date.now() + 36e5 });
+  const pa = JSON.parse((await http_req('http://127.0.0.1:' + PORT + '/__gate/api/pair', { body: { code: pairA, device: devA, name: 'جهاز A' } })).b);
+  const pb = JSON.parse((await http_req('http://127.0.0.1:' + PORT + '/__gate/api/pair', { body: { code: pairB, device: devB, name: 'جهاز B' } })).b);
+  const lan = lanip();
+  const probe = async tok => (await http_req('http://' + lan + ':' + PORT + '/api/health', { token: tok })).s;
+  const aOk = await probe(pa.token), bOk = await probe(pb.token), bogus = await probe('nope');
+  check('2 two devices link', pa.ok && pb.ok, 'A=' + pa.ok + ' B=' + pb.ok);
+  check('2 a linked device reaches the app, a bogus token does not', aOk === 401 && bOk === 401 && bogus === 403, 'A=' + aOk + ' B=' + bOk + ' bogus=' + bogus);
+
+  // 3. day nine with no internet
+  setMode({ due_h: -48, grace_h: -1, status: 'active' });
+  await stopHost(); st = await startHost();
+  check('3 a licence past its grace locks', st.state === 'needs_checkin', 'state=' + st.state);
+  setMode({ due_h: 168, grace_h: 216, status: 'active' });
+  await stopHost(); st = await startHost();
+  check('3 it comes back online', st.state === 'active', 'state=' + st.state);
+
+  // 4. suspended from the panel
+  setMode({ status: 'suspended', reason: 'إيقاف تجربة من اللوحة' });
+  await stopHost(); st = await startHost();
+  check('4 a suspension from the panel locks the primary', st.state === 'suspended', 'state=' + st.state + ' reason=' + st.reason);
+  const aSusp = await probe(pa.token);
+  check('4 the linked devices lock with it', aSusp === 402, 'A=' + aSusp);
+  setMode({ due_h: 168, grace_h: 216, status: 'active' });
+  await stopHost(); st = await startHost();
+  check('4 back after the panel re-activates it', st.state === 'active', 'state=' + st.state);
+
+  // 5. one device cut off from the panel
+  setMode({ due_h: 168, grace_h: 216, status: 'active', linked_removed: [devA] });
+  await stopHost(); st = await startHost();
+  const aCut = await probe(pa.token), bKept = await probe(pb.token);
+  check('5 unlinking one device stops only that one', aCut === 403 && bKept === 401, 'A=' + aCut + ' B=' + bKept);
+
+  // 6. the folder copied to another machine
+  await stopHost();
+  const COPY = path.join(TMP, 'shodata-copy');
+  fs.rmSync(COPY, { recursive: true, force: true });
+  fs.cpSync(DATA, COPY, { recursive: true });
+  const marker = path.join(COPY, 'home', '.local', 'share', 'sho', 'activation.json');
+  const m = JSON.parse(fs.readFileSync(marker, 'utf8'));
+  m.osId = 'f'.repeat(64);   // as if this folder came from a different Windows install
+  fs.writeFileSync(marker, JSON.stringify(m));
+  const env2 = { ...process.env, SHO_DATA_DIR: COPY, SHO_PORT: String(PORT), SHO_FP_NO_HARDWARE: '1' };
+  host = spawn(path.join(INSTALL, 'node.exe'), [path.join(INSTALL, 'host.mjs')], { cwd: INSTALL, env: env2 });
+  host.stdout.on('data', d => process.stdout.write(String(d)));
+  for (let i = 0; i < 120; i++) { const s2 = await http_req('http://127.0.0.1:' + PORT + '/__gate/api/state'); if (s2.s === 200) break; await sleep(500); }
+  const st6 = await state();
+  check('6 a copied folder on another PC does not open', st6.state === 'no_license', 'state=' + st6.state);
+  await stopHost();
+
+  const bad = results.filter(x => !x.ok);
+  say('\n' + (results.length - bad.length) + '/' + results.length + ' checks passed');
+  process.exit(bad.length ? 1 : 0);
+})().catch(e => { say('ERROR ' + (e && e.stack || e)); process.exit(1); });
+
+'@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\t.mjs"
+          node "$env:RUNNER_TEMP\t.mjs"
