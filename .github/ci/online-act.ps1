@@ -81,8 +81,11 @@ $fill = @"
 })()
 "@
 "fill result: $(Eval $fill)"
-Start-Sleep -Seconds 12
-"state: $(Eval '(function(){return JSON.stringify({url:location.href, text:(document.body.innerText||"").slice(0,400)})})()')"
+Start-Sleep -Seconds 3
+"err text: $(Eval '(function(){var e=document.getElementById("lic-err");return e?e.innerText:"(no err el)"})()')"
+"storage: $(Eval '(function(){var o={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);o[k]=String(localStorage.getItem(k)).slice(0,60);}return JSON.stringify(o)})()')"
+Start-Sleep -Seconds 14
+"state: $(Eval '(function(){return JSON.stringify({url:location.href, title:document.title, text:(document.body.innerText||"").slice(0,300)})})()')"
 $shot = Cdp $page.webSocketDebuggerUrl 'Page.captureScreenshot' @{ format = 'png' }
 $b64 = ($shot | ConvertFrom-Json).result.data
 [IO.File]::WriteAllBytes("$out\after-activation.png", [Convert]::FromBase64String($b64))
