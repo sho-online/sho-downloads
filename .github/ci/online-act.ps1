@@ -66,21 +66,17 @@ $act = $codeJson.code
 
 $fill = @"
 (function(){
-  var ins = document.querySelectorAll('input');
-  function set(el, v){ var d = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value'); d.set.call(el, v); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); }
-  var phoneEl = null, codeEl = null;
-  for (var i=0;i<ins.length;i++){ var p=(ins[i].placeholder||''); if (/01x|موبايل|phone/i.test(p) && !phoneEl) phoneEl = ins[i]; }
-  for (var i=0;i<ins.length;i++){ var p=(ins[i].placeholder||''); if (/XXXXX|كود التفعيل/i.test(p) && !codeEl) codeEl = ins[i]; }
-  if (!phoneEl || !codeEl) return 'missing fields phone=' + !!phoneEl + ' code=' + !!codeEl;
-  set(phoneEl, '$phone'); set(codeEl, '$act');
-  var btn = document.getElementById('lic-go');
-  if (!btn) return 'no activate button';
-  btn.click();
-  return 'clicked:' + (btn.innerText||'').trim();
+  var ph=document.getElementById('lic-phone'), cd=document.getElementById('lic-code');
+  if(!ph||!cd) return 'no fields';
+  function set(el,v){ var d=Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype,'value'); d.set.call(el,v); el.dispatchEvent(new Event('input',{bubbles:true})); }
+  set(ph,'$phone'); set(cd,'$act');
+  return JSON.stringify({phone:ph.value, code:cd.value, go:!!document.getElementById('lic-go')});
 })()
 "@
 "fill result: $(Eval $fill)"
-Start-Sleep -Seconds 3
+Start-Sleep -Seconds 1
+"click: $(Eval '(function(){var b=document.getElementById("lic-go"); if(!b) return "no button"; b.click(); return "clicked "+b.innerText})()')"
+Start-Sleep -Seconds 4
 "err text: $(Eval '(function(){var e=document.getElementById("lic-err");return e?e.innerText:"(no err el)"})()')"
 "storage: $(Eval '(function(){var o={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);o[k]=String(localStorage.getItem(k)).slice(0,60);}return JSON.stringify(o)})()')"
 Start-Sleep -Seconds 14
