@@ -17,6 +17,9 @@ on:
       act_phone:
         description: 'Phone number the activation code was issued for (empty = phase 1, just print the device code)'
         default: ''
+      act_serial:
+        description: 'Test licence serial: the run asks the panel for a code for the device code it just read (empty = use act_code)'
+        default: ''
       act_code:
         description: 'One-time activation code (empty = phase 1)'
         default: ''
@@ -104,6 +107,9 @@ jobs:
       # activate all inside this one step.
       - name: Run the app, read the activation screen, activate
         shell: pwsh
+        env:
+          LIC_USER: ${{ secrets.LIC_USER }}
+          LIC_PASS: ${{ secrets.LIC_PASS }}
         run: |
           $app = $env:SHO_APP
           $hostjs = Join-Path $app 'host.mjs'
@@ -155,8 +161,19 @@ jobs:
             Shot "$base/" "$env:RUNNER_TEMP\activation-screen.png" 'activation' 20000
             try { $dom = Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 20; Set-Content -Path "$env:RUNNER_TEMP\activation-dom.html" -Value $dom.Content -Encoding utf8; "activation page html bytes: $($dom.Content.Length)" } catch { "activation page fetch failed: $_" }
 
-            if ("${{ inputs.act_code }}" -ne '') {
-              $body = @{ phone = "${{ inputs.act_phone }}"; code = "${{ inputs.act_code }}" } | ConvertTo-Json
+            $actCode = "${{ inputs.act_code }}"
+            if ("${{ inputs.act_serial }}" -ne '') {
+              $dev = ((Get-Content "$env:RUNNER_TEMP\gate-state.json" -Raw) | ConvertFrom-Json).deviceCode
+              "device code from the app: $dev"
+              $sess = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+              $ua = @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Sho-CI' }
+              Invoke-WebRequest -Uri 'https://sho-license.nada3tia-1100.workers.dev/api/admin/login' -Method POST -WebSession $sess -UseBasicParsing -TimeoutSec 30 -Headers $ua -ContentType 'application/json' -Body (@{ user = "$env:LIC_USER"; passcode = "$env:LIC_PASS" } | ConvertTo-Json -Compress) | Out-Null
+              $cr = Invoke-WebRequest -Uri 'https://sho-license.nada3tia-1100.workers.dev/api/admin/code' -Method POST -WebSession $sess -UseBasicParsing -TimeoutSec 30 -Headers $ua -ContentType 'application/json' -Body (@{ serial = "${{ inputs.act_serial }}"; device = $dev } | ConvertTo-Json -Compress)
+              "panel code response: $($cr.Content)"
+              $actCode = ($cr.Content | ConvertFrom-Json).code
+            }
+            if ($actCode -ne '') {
+              $body = @{ phone = "${{ inputs.act_phone }}"; code = $actCode } | ConvertTo-Json
               try {
                 $r = Invoke-WebRequest -Uri "$base/__gate/api/activate" -Method POST -Body $body -ContentType 'application/json' -UseBasicParsing -TimeoutSec 90
                 "ACTIVATE: $($r.StatusCode) $($r.Content)"
