@@ -73,8 +73,7 @@ $fill = @"
   for (var i=0;i<ins.length;i++){ var p=(ins[i].placeholder||''); if (/XXXXX|كود التفعيل/i.test(p) && !codeEl) codeEl = ins[i]; }
   if (!phoneEl || !codeEl) return 'missing fields phone=' + !!phoneEl + ' code=' + !!codeEl;
   set(phoneEl, '$phone'); set(codeEl, '$act');
-  var btn = null, bs = document.querySelectorAll('button');
-  for (var i=0;i<bs.length;i++){ if (/تفعيل/.test(bs[i].innerText||'')) { btn = bs[i]; } }
+  var btn = document.getElementById('lic-go');
   if (!btn) return 'no activate button';
   btn.click();
   return 'clicked:' + (btn.innerText||'').trim();
