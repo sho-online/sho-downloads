@@ -11,6 +11,9 @@ on:
       shop_phone:
         description: 'Phone registered on the test licence'
         default: '01000000777'
+      api_level:
+        description: 'Emulator API level (33 = the old image with WebView 109, 34 = newer)'
+        default: '33'
 permissions:
   contents: read
 jobs:
@@ -61,7 +64,7 @@ jobs:
           PHONE: ${{ inputs.shop_phone }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: ${{ inputs.api_level }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
