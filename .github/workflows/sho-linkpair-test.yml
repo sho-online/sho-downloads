@@ -315,6 +315,24 @@ jobs:
 
           main()
           PY_EOF
+      - name: the harness config
+        shell: bash
+        run: |
+          cat > "$APP_DIR/cfg.good.json" <<'CFG_EOF'
+          {
+            "edition": "windows-offline",
+            "serverUrl": "http://127.0.0.1:8911",
+            "port": 8899,
+            "appDir": "app",
+            "signPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4F9te0JGjhT6Eql0azS7W2cism1Opb5hv6JnK6LZdyrFSuXk0MMzG3xNIq0HuktvsZ8UsaAaF3MLux1X1+0oig==",
+            "appVersion": "1.0.0",
+            "lan": false,
+            "prayerLockForced": true,
+            "updateChannel": "offline",
+            "updateKeys": { "A": "MCowBQYDK2VwAyEAGHC2IIxlKzhHaK/SmGnfp5Q9XcV1CUqxWrIuAlX0Qi4=", "B": "MCowBQYDK2VwAyEAdvEKCNFbxUOFDyr/7R31NeTm4uaHcoRX6jaZgSDn3Xo=" }
+          }
+CFG_EOF
+          cat "$APP_DIR/cfg.good.json"
       - name: deps
         run: |
           python -m pip install --quiet playwright
