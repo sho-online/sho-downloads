@@ -1,0 +1,81 @@
+name: Sho Windows online install check
+# (19 Dec) The online edition is an Electron shell, not the offline host: install it, launch it,
+# screenshot the window the customer sees, and dump the page text as evidence.
+on:
+  workflow_dispatch:
+    inputs:
+      installer_url:
+        description: 'Full download URL for the online installer under test'
+        required: true
+      expected_md5:
+        description: 'Expected md5 (empty to skip)'
+        default: ''
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download the installer under test
+        shell: pwsh
+        run: |
+          $u = "${{ inputs.installer_url }}"
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          "downloading $u"
+          Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
+          $f = Get-Item $out
+          "installer bytes: $($f.Length)"
+          $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
+          "md5: $md5"
+          $want = "${{ inputs.expected_md5 }}"
+          if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
+
+      - name: Silent install
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          $p = Start-Process -FilePath $out -ArgumentList '/S' -PassThru
+          $done = $p.WaitForExit(300000)
+          if (-not $done) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Write-Error "installer did not finish"; exit 1 }
+          "installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Write-Error "silent install failed"; exit 1 }
+          "--- Programs ---"
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name)" }
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho Online'
+          if (-not (Test-Path $root)) { Write-Error "Sho Online install dir missing"; exit 1 }
+          "--- files in $root ---"
+          Get-ChildItem $root -File | ForEach-Object { "  $($_.Name) $($_.Length)" }
+          "SHO_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Launch it and look at what the customer sees
+        shell: pwsh
+        run: |
+          $root = $env:SHO_ROOT
+          $exe = Get-ChildItem $root -Filter '*.exe' | Where-Object { $_.Name -notmatch 'uninstall' } | Select-Object -First 1
+          if (-not $exe) { Write-Error "no exe in $root"; exit 1 }
+          "launching $($exe.FullName)"
+          $proc = Start-Process -FilePath $exe.FullName -ArgumentList '--remote-debugging-port=9333' -PassThru
+          Start-Sleep -Seconds 30
+          "process alive: $(-not $proc.HasExited)"
+          try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:9333/json/list' -UseBasicParsing -TimeoutSec 10; Set-Content -Path "$env:RUNNER_TEMP\cdp-targets.json" -Value $r.Content -Encoding utf8; "cdp targets: $($r.Content.Length) bytes" } catch { "cdp endpoint not open: $_" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$env:RUNNER_TEMP\window.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          "screenshot saved"
+          Get-Process | Where-Object { $_.ProcessName -match 'Sho' } | Select-Object ProcessName, Id, MainWindowTitle | Format-Table | Out-String | Write-Host
+
+      - name: Upload the evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: sho-online-install-shots
+          path: |
+            ${{ runner.temp }}/window.png
+            ${{ runner.temp }}/cdp-targets.json
+          if-no-files-found: warn
+          retention-days: 1
