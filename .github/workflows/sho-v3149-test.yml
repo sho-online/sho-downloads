@@ -13,17 +13,17 @@ jobs:
         run: |
           $u = 'https://github.com/sho-online/sho-downloads/releases/download/v3149-ci/Sho-Offline-Setup-one-ci.exe'
           Invoke-WebRequest -Uri $u -OutFile "$env:RUNNER_TEMP\setup.exe" -UseBasicParsing -TimeoutSec 900
-          "md5: " + (Get-FileHash "$env:RUNNER_TEMP\setup.exe" -Algorithm MD5).Hash.ToLower()
+          'md5: ' + (Get-FileHash "$env:RUNNER_TEMP\setup.exe" -Algorithm MD5).Hash.ToLower()
 
       - name: silent install
         shell: pwsh
         run: |
           $p = Start-Process -FilePath "$env:RUNNER_TEMP\setup.exe" -ArgumentList '/S' -PassThru
           if (-not $p.WaitForExit(600000)) { Write-Error 'installer did not finish'; exit 1 }
-          "exit code: $($p.ExitCode)"
-          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Sho Offline'
+          'exit code: ' + $p.ExitCode
+          $dir = Join-Path $env:LOCALAPPDATA ('Programs\Sho Offline\Sho')
           if (-not (Test-Path (Join-Path $dir 'host.mjs'))) { Write-Error "host.mjs missing in $dir"; exit 1 }
-          "installed to $dir"
+          'installed to ' + $dir
 
       - name: six licence checks
         shell: pwsh
