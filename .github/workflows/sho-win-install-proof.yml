@@ -40,7 +40,7 @@ jobs:
           MODE: ${{ inputs.mode }}
           OFF_URL: ${{ inputs.off_url }}
           ON_URL: ${{ inputs.on_url }}
-          CODE_OFF: ${{ vars.SHO_OFF_CODE }}
+          CODE_OFF: 'YCEEC-ZUPHH'
           PHONE_OFF: '01000000055'
           FP_HASH: A9B8C7D6E5F41234567890ABCDEF1234567890ABCDEF1234567890ABCDEF1234
           FP_SHORT: A9B8-C7D6-E5F4
