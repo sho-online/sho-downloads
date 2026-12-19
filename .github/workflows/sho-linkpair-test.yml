@@ -16,6 +16,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: sho-online/sho-downloads
         run: |
           mkdir -p installer
           gh release download ci-linkpair-build --pattern 'Sho-Offline-Setup-one-ci.exe' --dir installer
