@@ -52,10 +52,12 @@ jobs:
           "installer exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { Write-Error "silent install failed (exit $($p.ExitCode))"; exit 1 }
           $root = $null
-          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShoOffline' -ErrorAction SilentlyContinue
-          if ($reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
+          foreach ($k in @('ShoOffline','ShoOnline','Sho Online')) {
+            $reg = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$k" -ErrorAction SilentlyContinue
+            if (-not $root -and $reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
+          }
           if (-not $root) {
-            $c = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Sho[ _-]?Offline$' } | Select-Object -First 1
+            $c = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Sho[ _-]?(Offline|Online)$' } | Select-Object -First 1
             if ($c) { $root = $c.FullName }
           }
           if (-not $root) {
