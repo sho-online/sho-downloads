@@ -17,6 +17,9 @@ on:
       act_phone:
         description: 'Phone number the activation code was issued for (empty = phase 1, just print the device code)'
         default: ''
+      link_test:
+        description: '1 = after activation, pair a linked device with a panel pair code'
+        default: ''
       act_serial:
         description: 'Test licence serial: the run asks the panel for a code for the device code it just read (empty = use act_code)'
         default: ''
@@ -189,6 +192,22 @@ jobs:
               "app page status: $code"
               try { $appdom = Invoke-WebRequest -Uri "$base/" -UseBasicParsing -TimeoutSec 30; Set-Content -Path "$env:RUNNER_TEMP\app-dom.html" -Value $appdom.Content -Encoding utf8; "app page html bytes: $($appdom.Content.Length)"; "app page mentions 31.46: $($appdom.Content -match '31\.46')" } catch { "app page fetch failed: $_" }
               Shot "$base/" "$env:RUNNER_TEMP\app-open.png" 'app' 30000
+
+            if ("${{ inputs.link_test }}" -eq '1') {
+              $ua2 = @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Sho-CI' }
+              $sess2 = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+              Invoke-WebRequest -Uri 'https://sho-license.nada3tia-1100.workers.dev/api/admin/login' -Method POST -WebSession $sess2 -UseBasicParsing -TimeoutSec 30 -Headers $ua2 -ContentType 'application/json' -Body (@{ user = "$env:LIC_USER"; passcode = "$env:LIC_PASS" } | ConvertTo-Json -Compress) | Out-Null
+              $pc = Invoke-WebRequest -Uri 'https://sho-license.nada3tia-1100.workers.dev/api/admin/pair-code' -Method POST -WebSession $sess2 -UseBasicParsing -TimeoutSec 30 -Headers $ua2 -ContentType 'application/json' -Body (@{ serial = "${{ inputs.act_serial }}"; device = 'LNK-7A3B-9C4D' } | ConvertTo-Json -Compress)
+              "pair code: $($pc.Content.Substring(0, [Math]::Min(90, $pc.Content.Length)))"
+              $pairCode = ($pc.Content | ConvertFrom-Json).code
+              $lp = Invoke-WebRequest -Uri "$base/__gate/api/pair" -Method POST -UseBasicParsing -TimeoutSec 30 -ContentType 'application/json' -Body (@{ device = 'LNK-7A3B-9C4D'; code = $pairCode; name = 'linked-test' } | ConvertTo-Json -Compress)
+              "LINK OK: $($lp.Content.Substring(0, [Math]::Min(140, $lp.Content.Length)))"
+              $ls = Invoke-WebRequest -Uri "$base/__gate/api/link-state" -UseBasicParsing -TimeoutSec 20
+              "LINK STATE: $($ls.Content)"
+              try { $wp = Invoke-WebRequest -Uri "$base/__gate/api/pair" -Method POST -UseBasicParsing -TimeoutSec 20 -ContentType 'application/json' -Body (@{ device = 'LNK-9999-9999'; code = $pairCode } | ConvertTo-Json -Compress); "LINK WRONG DEVICE: $($wp.Content)" } catch { "LINK WRONG DEVICE: rejected ($($_.Exception.Message))" }
+              $ln = Invoke-WebRequest -Uri "$base/__gate/api/linked" -UseBasicParsing -TimeoutSec 20 -ErrorAction SilentlyContinue
+              "LINKED LIST: $($ln.Content)"
+            }
             }
           }
           finally {
