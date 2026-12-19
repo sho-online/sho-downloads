@@ -69,7 +69,8 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -memory 4096 -no-snapshot -noaudio -no-boot-anim
-          disable-animations: true
+          disable-animations: false
+          emulator-boot-timeout: 900
           script: bash .github/ci/flow-offline.sh
 
       - name: Keep the proof
