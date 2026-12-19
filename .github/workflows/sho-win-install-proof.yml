@@ -2,44 +2,314 @@ name: Sho Windows install proof
 on:
   workflow_dispatch:
     inputs:
-      mode:
-        description: prepare or full
-        default: prepare
-      off_url:
-        description: offline installer url
-        default: https://github.com/sho-online/sho-downloads/releases/download/offline-31.46/Sho-Offline-Setup-v31.46.exe
-      on_url:
-        description: online installer url
-        default: https://github.com/sho-online/sho-downloads/releases/download/online-31.46/Sho-Online-Setup-v31.46.exe
+      offline_url:
+        description: 'Full download URL for the installer under test'
+        required: true
+      expected_md5:
+        description: 'Expected md5 of the installer (empty to skip the check)'
+        default: ''
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
-    name: Sho Windows linking and sync
+    name: Sho Windows install proof
     runs-on: windows-latest
-    timeout-minutes: 70
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - name: drop the test scripts on the runner
+      - uses: actions/checkout@v7
+
+      - name: Download the installer under test
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\ci" | Out-Null
-          [IO.File]::WriteAllBytes("$env:GITHUB_WORKSPACE\ci\ui.mjs", [Convert]::FromBase64String('Ly8gTWluaW1hbCBDRFAgZHJpdmVyIGZvciB0aGUgU2hvIHRlc3Q6IGxhdW5jaGVzIChvciBhdHRhY2hlcyB0bykgRWRnZSwgcnVucyBhIEpTT04gc3RlcCBsaXN0LgovLyB1c2FnZTogbm9kZSB1aS5tanMgPHN0ZXBzLmpzb24+Ci8vICAgc3RlcHMuanNvbjogeyBwb3J0LCBwcm9maWxlLCBzdGFydFVybCwgYXR0YWNoPzpib29sLCBraWxsPzpib29sLCBpbmplY3Q/OnN0cmluZywgc3RlcHM6Wy4uLl0gfQppbXBvcnQgZnMgZnJvbSAnbm9kZTpmcyc7CmltcG9ydCBwYXRoIGZyb20gJ25vZGU6cGF0aCc7CmltcG9ydCB7IHNwYXduLCBzcGF3blN5bmMgfSBmcm9tICdub2RlOmNoaWxkX3Byb2Nlc3MnOwoKY29uc3Qgc3RlcHNGaWxlID0gcHJvY2Vzcy5hcmd2WzJdOwpjb25zdCBjZmcgPSBKU09OLnBhcnNlKGZzLnJlYWRGaWxlU3luYyhzdGVwc0ZpbGUsICd1dGY4JykpOwpjb25zdCB0MCA9IERhdGUubm93KCk7CmNvbnN0IGxvZyA9IChtKSA9PiBjb25zb2xlLmxvZyhgW3VpICskeygoRGF0ZS5ub3coKSAtIHQwKSAvIDEwMDApLnRvRml4ZWQoMil9c10gJHttfWApOwpjb25zdCBzbGVlcCA9IChtcykgPT4gbmV3IFByb21pc2UoKHIpID0+IHNldFRpbWVvdXQociwgbXMpKTsKCmNvbnN0IEVER0UgPSBbCiAgJ0M6XFxQcm9ncmFtIEZpbGVzICh4ODYpXFxNaWNyb3NvZnRcXEVkZ2VcXEFwcGxpY2F0aW9uXFxtc2VkZ2UuZXhlJywKICAnQzpcXFByb2dyYW0gRmlsZXNcXE1pY3Jvc29mdFxcRWRnZVxcQXBwbGljYXRpb25cXG1zZWRnZS5leGUnLApdLmZpbmQoKHApID0+IGZzLmV4aXN0c1N5bmMocCkpOwoKY29uc3QgcG9ydCA9IGNmZy5wb3J0IHx8IDk0MDA7CmxldCBjaGlsZCA9IG51bGw7CmlmICghY2ZnLmF0dGFjaCkgewogIGlmICghRURHRSkgeyBjb25zb2xlLmxvZygnTk8gRURHRScpOyBwcm9jZXNzLmV4aXQoMik7IH0KICBjb25zdCBwcm9maWxlID0gY2ZnLnByb2ZpbGUgfHwgcGF0aC5qb2luKHByb2Nlc3MuZW52LlJVTk5FUl9URU1QIHx8ICcuJywgJ2VkZ2UtcHJvZicpOwogIGNvbnN0IGFyZ3MgPSBbCiAgICBgLS1yZW1vdGUtZGVidWdnaW5nLXBvcnQ9JHtwb3J0fWAsCiAgICBgLS11c2VyLWRhdGEtZGlyPSR7cHJvZmlsZX1gLAogICAgJy0tbm8tZmlyc3QtcnVuJywgJy0tbm8tZGVmYXVsdC1icm93c2VyLWNoZWNrJywgJy0tZGlzYWJsZS1mZWF0dXJlcz1UcmFuc2xhdGUnLAogICAgJy0td2luZG93LXNpemU9MTI4MCw5MDAnLCAnLS13aW5kb3ctcG9zaXRpb249NDAsNDAnLAogICAgY2ZnLnN0YXJ0VXJsIHx8ICdhYm91dDpibGFuaycsCiAgXTsKICBjaGlsZCA9IHNwYXduKEVER0UsIGFyZ3MsIHsgZGV0YWNoZWQ6IGZhbHNlLCBzdGRpbzogJ2lnbm9yZScgfSk7CiAgbG9nKGBlZGdlIHBpZCAke2NoaWxkLnBpZH0gcG9ydCAke3BvcnR9YCk7Cn0KCmFzeW5jIGZ1bmN0aW9uIGdldEpzb24odXJsLCB0cmllcyA9IDgwKSB7CiAgZm9yIChsZXQgaSA9IDA7IGkgPCB0cmllczsgaSsrKSB7CiAgICB0cnkgeyBjb25zdCByID0gYXdhaXQgZmV0Y2godXJsKTsgaWYgKHIub2spIHJldHVybiBhd2FpdCByLmpzb24oKTsgfSBjYXRjaCB7IH0KICAgIGF3YWl0IHNsZWVwKDI1MCk7CiAgfQogIHRocm93IG5ldyBFcnJvcignZGV2dG9vbHMgbm90IHVwOiAnICsgdXJsKTsKfQoKbGV0IHdzID0gbnVsbCwgbXNnSWQgPSAwOwpjb25zdCBwZW5kaW5nID0gbmV3IE1hcCgpOwpmdW5jdGlvbiBzZW5kKG1ldGhvZCwgcGFyYW1zID0ge30pIHsKICBjb25zdCBpZCA9ICsrbXNnSWQ7CiAgd3Muc2VuZChKU09OLnN0cmluZ2lmeSh7IGlkLCBtZXRob2QsIHBhcmFtcyB9KSk7CiAgcmV0dXJuIG5ldyBQcm9taXNlKChyZXNvbHZlLCByZWplY3QpID0+IHsKICAgIHBlbmRpbmcuc2V0KGlkLCB7IHJlc29sdmUsIHJlamVjdCB9KTsKICAgIHNldFRpbWVvdXQoKCkgPT4geyBpZiAocGVuZGluZy5oYXMoaWQpKSB7IHBlbmRpbmcuZGVsZXRlKGlkKTsgcmVqZWN0KG5ldyBFcnJvcigndGltZW91dCAnICsgbWV0aG9kKSk7IH0gfSwgOTAwMDApOwogIH0pOwp9CgpsZXQgcGFnZSA9IG51bGw7CmZvciAobGV0IGkgPSAwOyBpIDwgNDAgJiYgIXBhZ2U7IGkrKykgewogIGNvbnN0IGxpc3QgPSBhd2FpdCBnZXRKc29uKGBodHRwOi8vMTI3LjAuMC4xOiR7cG9ydH0vanNvbi9saXN0YCkuY2F0Y2goKCkgPT4gW10pOwogIHBhZ2UgPSAobGlzdCB8fCBbXSkuZmluZCgodCkgPT4gdC50eXBlID09PSAncGFnZScpOwogIGlmICghcGFnZSkgYXdhaXQgc2xlZXAoMjUwKTsKfQppZiAoIXBhZ2UpIHsgbG9nKCdubyBwYWdlIHRhcmdldCcpOyBwcm9jZXNzLmV4aXQoMyk7IH0KCmNvbnN0IFdTID0gZ2xvYmFsVGhpcy5XZWJTb2NrZXQgfHwgKGF3YWl0IGltcG9ydCgnd3MnKSkuZGVmYXVsdDsKd3MgPSBuZXcgV1MocGFnZS53ZWJTb2NrZXREZWJ1Z2dlclVybCk7CmF3YWl0IG5ldyBQcm9taXNlKChyZXMsIHJlaikgPT4geyB3cy5vbm9wZW4gPSByZXM7IHdzLm9uZXJyb3IgPSByZWo7IH0pOwp3cy5vbm1lc3NhZ2UgPSAoZXYpID0+IHsKICBjb25zdCBtID0gSlNPTi5wYXJzZShldi5kYXRhKTsKICBpZiAobS5pZCAmJiBwZW5kaW5nLmhhcyhtLmlkKSkgewogICAgY29uc3QgcCA9IHBlbmRpbmcuZ2V0KG0uaWQpOyBwZW5kaW5nLmRlbGV0ZShtLmlkKTsKICAgIGlmIChtLmVycm9yKSBwLnJlamVjdChuZXcgRXJyb3IoSlNPTi5zdHJpbmdpZnkobS5lcnJvcikpKTsgZWxzZSBwLnJlc29sdmUobS5yZXN1bHQpOwogIH0KfTsKYXdhaXQgc2VuZCgnUGFnZS5lbmFibGUnKTsKYXdhaXQgc2VuZCgnUnVudGltZS5lbmFibGUnKTsKaWYgKGNmZy5pbmplY3QpIHsKICBhd2FpdCBzZW5kKCdQYWdlLmFkZFNjcmlwdFRvRXZhbHVhdGVPbk5ld0RvY3VtZW50JywgeyBzb3VyY2U6IGNmZy5pbmplY3QgfSk7CiAgbG9nKCdpbmplY3RlZCBhIGZldGNoIHBhdGNoIGZvciBuZXcgZG9jdW1lbnRzJyk7Cn0KCmxldCBmYWlsZWQgPSAwOwpmb3IgKGNvbnN0IHMgb2YgY2ZnLnN0ZXBzIHx8IFtdKSB7CiAgdHJ5IHsKICAgIGlmIChzLm9wID09PSAnZ290bycpIHsKICAgICAgYXdhaXQgc2VuZCgnUGFnZS5uYXZpZ2F0ZScsIHsgdXJsOiBzLnVybCB9KTsKICAgICAgYXdhaXQgc2xlZXAocy53YWl0TXMgfHwgMzAwMCk7CiAgICAgIGxvZyhgZ290byAke3MudXJsfWApOwogICAgfSBlbHNlIGlmIChzLm9wID09PSAnd2FpdCcpIHsKICAgICAgYXdhaXQgc2xlZXAocy5tcyB8fCAxMDAwKTsKICAgIH0gZWxzZSBpZiAocy5vcCA9PT0gJ2V2YWwnKSB7CiAgICAgIGNvbnN0IHIgPSBhd2FpdCBzZW5kKCdSdW50aW1lLmV2YWx1YXRlJywgeyBleHByZXNzaW9uOiBzLmV4cHIsIGF3YWl0UHJvbWlzZTogdHJ1ZSwgcmV0dXJuQnlWYWx1ZTogdHJ1ZSwgdXNlckdlc3R1cmU6IHRydWUgfSk7CiAgICAgIGNvbnN0IHYgPSByLnJlc3VsdCAmJiByLnJlc3VsdC52YWx1ZTsKICAgICAgbG9nKGAke3MubGFiZWwgfHwgJ2V2YWwnfSA9PiAke0pTT04uc3RyaW5naWZ5KHYpfWApOwogICAgfSBlbHNlIGlmIChzLm9wID09PSAnc2hvdCcpIHsKICAgICAgY29uc3QgciA9IGF3YWl0IHNlbmQoJ1BhZ2UuY2FwdHVyZVNjcmVlbnNob3QnLCB7IGZvcm1hdDogJ3BuZycgfSk7CiAgICAgIGZzLndyaXRlRmlsZVN5bmMocy5wYXRoLCBCdWZmZXIuZnJvbShyLmRhdGEsICdiYXNlNjQnKSk7CiAgICAgIGxvZyhgc2hvdCAke3MucGF0aH0gJHtmcy5zdGF0U3luYyhzLnBhdGgpLnNpemV9YmApOwogICAgfSBlbHNlIGlmIChzLm9wID09PSAnbG9nJykgewogICAgICBsb2cocy5tc2cpOwogICAgfQogIH0gY2F0Y2ggKGUpIHsKICAgIGZhaWxlZCsrOwogICAgbG9nKGBTVEVQIEZBSUxFRCAke3Mub3B9ICR7cy5sYWJlbCB8fCAnJ306ICR7ZS5tZXNzYWdlfWApOwogIH0KfQp0cnkgeyB3cy5jbG9zZSgpOyB9IGNhdGNoIHsgfQppZiAoY2ZnLmtpbGwgJiYgY2hpbGQpIHsgdHJ5IHsgc3Bhd25TeW5jKCd0YXNra2lsbCcsIFsnL3BpZCcsIFN0cmluZyhjaGlsZC5waWQpLCAnL1QnLCAnL0YnXSk7IH0gY2F0Y2ggeyB9IH0KbG9nKGBkb25lLCAke2ZhaWxlZH0gZmFpbGVkIHN0ZXAocylgKTsKcHJvY2Vzcy5leGl0KDApOwo='))
-          [IO.File]::WriteAllBytes("$env:GITHUB_WORKSPACE\ci\pairtest.ps1", [Convert]::FromBase64String('JEVycm9yQWN0aW9uUHJlZmVyZW5jZSA9ICdDb250aW51ZScKJFByb2dyZXNzUHJlZmVyZW5jZSA9ICdTaWxlbnRseUNvbnRpbnVlJwpmdW5jdGlvbiBMb2coJG0pIHsgV3JpdGUtSG9zdCAoIlt7MDpISDptbTpzcy5mZmZ9XSB7MX0iIC1mIChHZXQtRGF0ZSksICRtKSB9CgokZnVsbCA9ICgiJGVudjpNT0RFIiAtZXEgJ2Z1bGwnKQpMb2cgKCJtb2RlPSIgKyAkZW52Ok1PREUgKyAiIGZ1bGw9IiArICRmdWxsKQoKJHJvb3QgPSAnQzpcc2hvLXRlc3QnCk5ldy1JdGVtIC1JdGVtVHlwZSBEaXJlY3RvcnkgLUZvcmNlIC1QYXRoICRyb290IHwgT3V0LU51bGwKJHNob3RzID0gJ0M6XHNoby10ZXN0XHNob3RzJwpOZXctSXRlbSAtSXRlbVR5cGUgRGlyZWN0b3J5IC1Gb3JjZSAtUGF0aCAkc2hvdHMgfCBPdXQtTnVsbAoKU2V0LUxvY2F0aW9uICRyb290CmlmICgtbm90IChUZXN0LVBhdGggIiRyb290XG5vZGVfbW9kdWxlc1x3cyIpKSB7CiAgbnBtIGluaXQgLXkgMj4mMSB8IE91dC1OdWxsCiAgbnBtIGkgd3MgLS1uby1hdWRpdCAtLW5vLWZ1bmQgMj4mMSB8IFNlbGVjdC1PYmplY3QgLUxhc3QgMyB8IE91dC1TdHJpbmcgfCBXcml0ZS1Ib3N0Cn0KQ29weS1JdGVtICIkZW52OkdJVEhVQl9XT1JLU1BBQ0VcY2lcdWkubWpzIiAiJHJvb3RcdWkubWpzIiAtRm9yY2UKTG9nICgndWkubWpzIGNvcGllZDogJyArIChUZXN0LVBhdGggIiRyb290XHVpLm1qcyIpKQoKIyAtLS0tLS0tLS0tIGluc3RhbGxlcnMgLS0tLS0tLS0tLQppZiAoLW5vdCAoVGVzdC1QYXRoICIkcm9vdFxvZmYuZXhlIikpIHsgY3VybC5leGUgLXNMIC1vICIkcm9vdFxvZmYuZXhlIiAkZW52Ok9GRl9VUkwgfQppZiAoLW5vdCAoVGVzdC1QYXRoICIkcm9vdFxvbi5leGUiKSkgIHsgY3VybC5leGUgLXNMIC1vICIkcm9vdFxvbi5leGUiICAkZW52Ok9OX1VSTCB9CkxvZyAoIm9mZi5leGUgIiArIChHZXQtSXRlbSAiJHJvb3Rcb2ZmLmV4ZSIpLkxlbmd0aCArICIgIG9uLmV4ZSAiICsgKEdldC1JdGVtICIkcm9vdFxvbi5leGUiKS5MZW5ndGgpCgojIC0tLS0tLS0tLS0gb2ZmbGluZSBpbnN0YWxsIC0tLS0tLS0tLS0KTG9nICdpbnN0YWxsaW5nIHRoZSBvZmZsaW5lIGVkaXRpb24gc2lsZW50bHknCiRwID0gU3RhcnQtUHJvY2VzcyAtRmlsZVBhdGggIiRyb290XG9mZi5leGUiIC1Bcmd1bWVudExpc3QgJy9TJyAtUGFzc1RocnUKJGRvbmUgPSAkcC5XYWl0Rm9yRXhpdCg2MDAwMDApCkxvZyAoIm9mZmxpbmUgaW5zdGFsbGVyIGV4aXRlZD0iICsgJGRvbmUgKyAiIGNvZGU9IiArICQoaWYgKCRkb25lKSB7ICRwLkV4aXRDb2RlIH0gZWxzZSB7ICdUSU1FT1VUJyB9KSkKJHNobyA9ICRudWxsCiRjYW5kcyA9IEAoJ0Q6XFNobycsJ0M6XFNobycsIiRlbnY6TE9DQUxBUFBEQVRBXFByb2dyYW1zXFNobyBPZmZsaW5lIiwiJGVudjpMT0NBTEFQUERBVEFcUHJvZ3JhbXNcU2hvLU9mZmxpbmUiLCIkZW52OlByb2dyYW1GaWxlc1xTaG8iLCIke2VudjpQcm9ncmFtRmlsZXMoeDg2KX1cU2hvIikKZm9yZWFjaCAoJGMgaW4gJGNhbmRzKSB7IGlmIChUZXN0LVBhdGggKEpvaW4tUGF0aCAkYyAnU2hvXGhvc3QubWpzJykpIHsgJHNobyA9IChKb2luLVBhdGggJGMgJ1NobycpOyBicmVhayB9IGlmIChUZXN0LVBhdGggKEpvaW4tUGF0aCAkYyAnaG9zdC5tanMnKSkgeyAkc2hvID0gJGM7IGJyZWFrIH0gfQppZiAoLW5vdCAkc2hvKSB7CiAgTG9nICdsb29raW5nIGZvciB0aGUgaW5zdGFsbCB0aHJvdWdoIHRoZSB1bmluc3RhbGwga2V5cycKICAka2V5cyA9IEAoJ0hLTE06XFNvZnR3YXJlXE1pY3Jvc29mdFxXaW5kb3dzXEN1cnJlbnRWZXJzaW9uXFVuaW5zdGFsbFwqJywnSEtDVTpcU29mdHdhcmVcTWljcm9zb2Z0XFdpbmRvd3NcQ3VycmVudFZlcnNpb25cVW5pbnN0YWxsXConLCdIS0xNOlxTb2Z0d2FyZVxXT1c2NDMyTm9kZVxNaWNyb3NvZnRcV2luZG93c1xDdXJyZW50VmVyc2lvblxVbmluc3RhbGxcKicpCiAgZm9yZWFjaCAoJGsgaW4gJGtleXMpIHsgR2V0LUl0ZW1Qcm9wZXJ0eSAkayAtRXJyb3JBY3Rpb24gU2lsZW50bHlDb250aW51ZSB8IFdoZXJlLU9iamVjdCB7ICRfLkRpc3BsYXlOYW1lIC1tYXRjaCAnU2hvJyB9IHwgRm9yRWFjaC1PYmplY3QgeyBMb2cgKCd1bmluc3RhbGwga2V5OiAnICsgJF8uRGlzcGxheU5hbWUgKyAnIHwgJyArICRfLkluc3RhbGxMb2NhdGlvbiArICcgfCAnICsgJF8uVW5pbnN0YWxsU3RyaW5nKSA7IGlmICgkXy5JbnN0YWxsTG9jYXRpb24gLWFuZCAoVGVzdC1QYXRoIChKb2luLVBhdGggJF8uSW5zdGFsbExvY2F0aW9uICdTaG9caG9zdC5tanMnKSkpIHsgJHNobyA9IEpvaW4tUGF0aCAkXy5JbnN0YWxsTG9jYXRpb24gJ1NobycgfSB9IH0KfQppZiAoLW5vdCAkc2hvKSB7CiAgTG9nICdzZWFyY2hpbmcgdGhlIGRpc2tzIGZvciBob3N0Lm1qcycKICBHZXQtQ2hpbGRJdGVtIC1QYXRoICdEOlwnLCdDOlxVc2Vyc1xydW5uZXJhZG1pbicsJ0M6XFByb2dyYW0gRmlsZXMnLCdDOlxQcm9ncmFtRGF0YScgLUZpbHRlciBob3N0Lm1qcyAtUmVjdXJzZSAtRGVwdGggNCAtRXJyb3JBY3Rpb24gU2lsZW50bHlDb250aW51ZSB8IFNlbGVjdC1PYmplY3QgLUZpcnN0IDUgfCBGb3JFYWNoLU9iamVjdCB7IExvZyAoJ2ZvdW5kOiAnICsgJF8uRnVsbE5hbWUpIDsgaWYgKC1ub3QgJHNobykgeyAkc2hvID0gJF8uRGlyZWN0b3J5TmFtZSB9IH0KfQppZiAoLW5vdCAkc2hvKSB7IExvZyAnTk8gSU5TVEFMTCBESVInOyBleGl0IDEgfQpMb2cgKCJpbnN0YWxsZWQ6ICIgKyAkc2hvKQpMb2cgKCJob3N0Lm1qcyAiICsgKFRlc3QtUGF0aCAoSm9pbi1QYXRoICRzaG8gJ2hvc3QubWpzJykpICsgIiBub2RlLmV4ZSAiICsgKFRlc3QtUGF0aCAoSm9pbi1QYXRoICRzaG8gJ25vZGUuZXhlJykpKQoKIyAtLS0tLS0tLS0tIGZpeGVkIGlkZW50aXR5IHNvIHRoZSBkZXZpY2UgY29kZSBpcyBrbm93biBiZWZvcmUgdGhlIHJ1biAtLS0tLS0tLS0tCiRkYXRhRGlyID0gSm9pbi1QYXRoICRlbnY6TE9DQUxBUFBEQVRBICdTaG8tT2ZmbGluZVxkYXRhJwpOZXctSXRlbSAtSXRlbVR5cGUgRGlyZWN0b3J5IC1Gb3JjZSAtUGF0aCAkZGF0YURpciB8IE91dC1OdWxsCiRmcEhhc2ggPSAnQTFCMkMzRDRFNUY2MDcxODI5M0E0QjVDNkQ3RThGOTBBMUIyQzNENEU1RjYwNzE4MjkzQTRCNUM2RDdFOEY5MCcKJGZwID0gJ3siaGFzaCI6IicgKyAkZnBIYXNoICsgJyIsInNob3J0IjoiQTFCMi1DM0Q0LUU1RjYiLCJjb21wb25lbnRzIjpbImZpeHR1cmUiXSwiYXQiOiIyMDI2LTEyLTE5VDAwOjAwOjAwWiJ9JwpTZXQtQ29udGVudCAtUGF0aCAoSm9pbi1QYXRoICRkYXRhRGlyICdmaW5nZXJwcmludC5qc29uJykgLVZhbHVlICRmcCAtRW5jb2RpbmcgdXRmOApTZXQtQ29udGVudCAtUGF0aCAoSm9pbi1QYXRoICRlbnY6TE9DQUxBUFBEQVRBICdTaG8tT2ZmbGluZVxmaW5nZXJwcmludC5qc29uJykgLVZhbHVlICRmcCAtRW5jb2RpbmcgdXRmOApuZXRzaCBhZHZmaXJld2FsbCBmaXJld2FsbCBhZGQgcnVsZSBuYW1lPSJzaG84Nzg3IiBkaXI9aW4gYWN0aW9uPWFsbG93IHByb3RvY29sPVRDUCBsb2NhbHBvcnQ9ODc4NyAyPiYxIHwgT3V0LU51bGwKCiRlbnY6U0hPX1BPUlQgPSAnODc4NycKJGVudjpTSE9fREFUQV9ESVIgPSAkZGF0YURpcgokaG9zdE91dCA9ICIkcm9vdFxob3N0Lm91dC50eHQiOyAkaG9zdEVyciA9ICIkcm9vdFxob3N0LmVyci50eHQiCiRub2RlID0gSm9pbi1QYXRoICRzaG8gJ25vZGUuZXhlJwokaG9zdFByb2MgPSBTdGFydC1Qcm9jZXNzIC1GaWxlUGF0aCAkbm9kZSAtQXJndW1lbnRMaXN0ICdob3N0Lm1qcycgLVdvcmtpbmdEaXJlY3RvcnkgJHNobyAtUGFzc1RocnUgLVJlZGlyZWN0U3RhbmRhcmRPdXRwdXQgJGhvc3RPdXQgLVJlZGlyZWN0U3RhbmRhcmRFcnJvciAkaG9zdEVycgpMb2cgKCJob3N0IHBpZCAiICsgJGhvc3RQcm9jLklkKQoKJHN0YXRlID0gJG51bGwKZm9yICgkaSA9IDA7ICRpIC1sdCA5MDsgJGkrKykgewogIFN0YXJ0LVNsZWVwIC1NaWxsaXNlY29uZHMgMTAwMAogIHRyeSB7ICRzdGF0ZSA9IChJbnZva2UtV2ViUmVxdWVzdCAtVXJpICdodHRwOi8vMTI3LjAuMC4xOjg3ODcvX19nYXRlL2FwaS9zdGF0ZScgLVVzZUJhc2ljUGFyc2luZyAtVGltZW91dFNlYyA1KS5Db250ZW50OyBicmVhayB9IGNhdGNoIHsgfQogIGlmICgkaG9zdFByb2MuSGFzRXhpdGVkKSB7IExvZyAoJ2hvc3QgZXhpdGVkIGVhcmx5ICcgKyAkaG9zdFByb2MuRXhpdENvZGUpOyBicmVhayB9Cn0KTG9nICgnZ2F0ZSBzdGF0ZTogJyArICRzdGF0ZSkKaWYgKFRlc3QtUGF0aCAkaG9zdE91dCkgeyBMb2cgJy0tLSBob3N0IGxvZyAtLS0nOyBHZXQtQ29udGVudCAkaG9zdE91dCAtVGFpbCAzMCB8IEZvckVhY2gtT2JqZWN0IHsgTG9nICRfIH0gfQppZiAoVGVzdC1QYXRoICRob3N0RXJyKSB7IEdldC1Db250ZW50ICRob3N0RXJyIC1UYWlsIDEwIHwgRm9yRWFjaC1PYmplY3QgeyBMb2cgKCdFUlIgJyArICRfKSB9IH0KCiRlZGdlID0gQCgnQzpcUHJvZ3JhbSBGaWxlcyAoeDg2KVxNaWNyb3NvZnRcRWRnZVxBcHBsaWNhdGlvblxtc2VkZ2UuZXhlJywnQzpcUHJvZ3JhbSBGaWxlc1xNaWNyb3NvZnRcRWRnZVxBcHBsaWNhdGlvblxtc2VkZ2UuZXhlJykgfCBXaGVyZS1PYmplY3QgeyBUZXN0LVBhdGggJF8gfSB8IFNlbGVjdC1PYmplY3QgLUZpcnN0IDEKJiAkZWRnZSAnLS1oZWFkbGVzcz1uZXcnICctLWRpc2FibGUtZ3B1JyAnLS1uby1zYW5kYm94JyAnLS1oaWRlLXNjcm9sbGJhcnMnICctLXdpbmRvdy1zaXplPTEyODAsOTUwJyAnLS12aXJ0dWFsLXRpbWUtYnVkZ2V0PTE1MDAwJyAiLS1zY3JlZW5zaG90PSRzaG90c1wwMS1vZmZsaW5lLWdhdGUucG5nIiAnaHR0cDovLzEyNy4wLjAuMTo4Nzg3LycgMj4mMSB8IE91dC1OdWxsCkxvZyAoJ2dhdGUgc2NyZWVuc2hvdDogJyArIChUZXN0LVBhdGggIiRzaG90c1wwMS1vZmZsaW5lLWdhdGUucG5nIikpCgokbGFuID0gKEdldC1OZXRJUEFkZHJlc3MgLUFkZHJlc3NGYW1pbHkgSVB2NCB8IFdoZXJlLU9iamVjdCB7ICRfLklQQWRkcmVzcyAtbm90bGlrZSAnMTI3LionIC1hbmQgJF8uSVBBZGRyZXNzIC1ub3RsaWtlICcxNjkuMjU0KicgfSB8IFNlbGVjdC1PYmplY3QgLUZpcnN0IDEpLklQQWRkcmVzcwpMb2cgKCdMQU4gaXA6ICcgKyAkbGFuKQomICRlZGdlICctLWhlYWRsZXNzPW5ldycgJy0tZGlzYWJsZS1ncHUnICctLW5vLXNhbmRib3gnICctLWhpZGUtc2Nyb2xsYmFycycgJy0td2luZG93LXNpemU9MTI4MCw5NTAnICctLXZpcnR1YWwtdGltZS1idWRnZXQ9MTUwMDAnICItLXNjcmVlbnNob3Q9JHNob3RzXDAxYi1nYXRlLW92ZXItbGFuLnBuZyIgImh0dHA6Ly8kbGFuYDo4Nzg3LyIgMj4mMSB8IE91dC1OdWxsCkxvZyAoJ2xhbiBnYXRlIHNjcmVlbnNob3Q6ICcgKyAoVGVzdC1QYXRoICIkc2hvdHNcMDFiLWdhdGUtb3Zlci1sYW4ucG5nIikpCgojIC0tLS0tLS0tLS0gb25saW5lIGVkaXRpb24gKGFsd2F5cykgLS0tLS0tLS0tLQpMb2cgJ2luc3RhbGxpbmcgdGhlIG9ubGluZSBlZGl0aW9uIHNpbGVudGx5JwokcDIgPSBTdGFydC1Qcm9jZXNzIC1GaWxlUGF0aCAiJHJvb3Rcb24uZXhlIiAtQXJndW1lbnRMaXN0ICcvUycgLVBhc3NUaHJ1CiRkMiA9ICRwMi5XYWl0Rm9yRXhpdCg2MDAwMDApCkxvZyAoJ29ubGluZSBpbnN0YWxsZXIgZXhpdGVkPScgKyAkZDIgKyAnIGNvZGU9JyArICQoaWYgKCRkMikgeyAkcDIuRXhpdENvZGUgfSBlbHNlIHsgJ1RJTUVPVVQnIH0pKQokZXhlID0gIiRlbnY6TE9DQUxBUFBEQVRBXFByb2dyYW1zXFNobyBPbmxpbmVcU2hvIE9ubGluZS5leGUiCkxvZyAoJ29ubGluZSBleGU6ICcgKyAoVGVzdC1QYXRoICRleGUpKQppZiAoVGVzdC1QYXRoICRleGUpIHsKICAkYXBwID0gU3RhcnQtUHJvY2VzcyAtRmlsZVBhdGggJGV4ZSAtQXJndW1lbnRMaXN0ICctLXJlbW90ZS1kZWJ1Z2dpbmctcG9ydD05NTAwJyAtUGFzc1RocnUKICBMb2cgKCdvbmxpbmUgYXBwIHBpZCAnICsgJGFwcC5JZCkKICBTdGFydC1TbGVlcCAtU2Vjb25kcyAyMAogICRzdGVwc08gPSBAewogICAgcG9ydCA9IDk1MDA7IGF0dGFjaCA9ICR0cnVlCiAgICBzdGVwcyA9IEAoCiAgICAgIEB7IG9wPSdldmFsJzsgbGFiZWw9J29ubGluZSBmaXJzdCBzY3JlZW4nOyBleHByPSJkb2N1bWVudC5ib2R5LmlubmVyVGV4dC5zbGljZSgwLDcwMCkiIH0sCiAgICAgIEB7IG9wPSdzaG90JzsgcGF0aD0iJHNob3RzXDA4LW9ubGluZS1maXJzdC1zY3JlZW4ucG5nIiB9LAogICAgICBAeyBvcD0nZXZhbCc7IGxhYmVsPSdvbmxpbmUgdXJsJzsgZXhwcj0ibG9jYXRpb24uaHJlZiIgfQogICAgKQogIH0gfCBDb252ZXJ0VG8tSnNvbiAtRGVwdGggNgogIFNldC1Db250ZW50IC1QYXRoICIkcm9vdFxzdGVwcy1vLmpzb24iIC1WYWx1ZSAkc3RlcHNPIC1FbmNvZGluZyB1dGY4CiAgJiAkbm9kZSAiJHJvb3RcdWkubWpzIiAiJHJvb3Rcc3RlcHMtby5qc29uIiAyPiYxIHwgRm9yRWFjaC1PYmplY3QgeyBMb2cgJF8gfQogIEdldC1Qcm9jZXNzIHwgV2hlcmUtT2JqZWN0IHsgJF8uTWFpbldpbmRvd1RpdGxlIH0gfCBTZWxlY3QtT2JqZWN0IFByb2Nlc3NOYW1lLCBNYWluV2luZG93VGl0bGUgfCBGb3JFYWNoLU9iamVjdCB7IExvZyAoJ3dpbmRvdzogJyArICRfLlByb2Nlc3NOYW1lICsgJyB8ICcgKyAkXy5NYWluV2luZG93VGl0bGUpIH0KfQoKaWYgKC1ub3QgJGZ1bGwpIHsKICBMb2cgJ3ByZXBhcmUgbW9kZTogc3RvcHBpbmcgYmVmb3JlIGFjdGl2YXRpb24nCiAgR2V0LUNoaWxkSXRlbSAkc2hvdHMgfCBGb3JFYWNoLU9iamVjdCB7IExvZyAoJ3Nob3Q6ICcgKyAkXy5OYW1lICsgJyAnICsgJF8uTGVuZ3RoKSB9CiAgTG9nICdET05FLVBSRVBBUkUnCiAgZXhpdCAwCn0KCiMgLS0tLS0tLS0tLSBhY3RpdmF0aW9uIHdpdGggYSByZWFsIGNvZGUgZnJvbSB0aGUgcGFuZWwgLS0tLS0tLS0tLQokY29kZU9mZiA9ICRlbnY6Q09ERV9PRkYKTG9nICgnYWN0aXZhdGlvbiBjb2RlIHByZXNlbnQ6ICcgKyBbYm9vbF0kY29kZU9mZiArICcgKGxlbiAnICsgKFtzdHJpbmddJGNvZGVPZmYpLkxlbmd0aCArICcpJykKdHJ5IHsKICAkYm9keSA9IEB7IHBob25lID0gJGVudjpQSE9ORV9PRkY7IGNvZGUgPSAkY29kZU9mZiB9IHwgQ29udmVydFRvLUpzb24KICAkYWN0ID0gSW52b2tlLVdlYlJlcXVlc3QgLVVyaSAnaHR0cDovLzEyNy4wLjAuMTo4Nzg3L19fZ2F0ZS9hcGkvYWN0aXZhdGUnIC1NZXRob2QgUG9zdCAtQm9keSAkYm9keSAtQ29udGVudFR5cGUgJ2FwcGxpY2F0aW9uL2pzb24nIC1Vc2VCYXNpY1BhcnNpbmcgLVRpbWVvdXRTZWMgOTAKICBMb2cgKCdhY3RpdmF0ZSAnICsgJGFjdC5TdGF0dXNDb2RlICsgJyAnICsgJGFjdC5Db250ZW50KQp9IGNhdGNoIHsKICBMb2cgKCdhY3RpdmF0ZSBmYWlsZWQ6ICcgKyAkXy5FeGNlcHRpb24uTWVzc2FnZSkKICBpZiAoJF8uRXJyb3JEZXRhaWxzKSB7IExvZyAoJ2JvZHk6ICcgKyAkXy5FcnJvckRldGFpbHMuTWVzc2FnZSkgfQp9ClN0YXJ0LVNsZWVwIC1TZWNvbmRzIDMKdHJ5IHsgTG9nICgnc3RhdGUgYWZ0ZXIgYWN0aXZhdGlvbjogJyArIChJbnZva2UtV2ViUmVxdWVzdCAtVXJpICdodHRwOi8vMTI3LjAuMC4xOjg3ODcvX19nYXRlL2FwaS9zdGF0ZScgLVVzZUJhc2ljUGFyc2luZyAtVGltZW91dFNlYyAxNSkuQ29udGVudCkgfSBjYXRjaCB7IH0KJiAkZWRnZSAnLS1oZWFkbGVzcz1uZXcnICctLWRpc2FibGUtZ3B1JyAnLS1uby1zYW5kYm94JyAnLS1oaWRlLXNjcm9sbGJhcnMnICctLXdpbmRvdy1zaXplPTEyODAsOTUwJyAnLS12aXJ0dWFsLXRpbWUtYnVkZ2V0PTE1MDAwJyAiLS1zY3JlZW5zaG90PSRzaG90c1wwMi1vZmZsaW5lLWFmdGVyLWFjdGl2YXRpb24ucG5nIiAnaHR0cDovLzEyNy4wLjAuMTo4Nzg3LycgMj4mMSB8IE91dC1OdWxsCgojIC0tLS0tLS0tLS0gZmlyc3QgYWNjb3VudCAtLS0tLS0tLS0tCnRyeSB7CiAgJHMgPSBAeyBuYW1lID0gJ9mF2KrYrNixINin2K7Yqtio2KfYsSc7IHBob25lID0gJGVudjpQSE9ORV9PRkY7IHBhc3N3b3JkID0gJ1Rlc3QxMjM0NTYnIH0gfCBDb252ZXJ0VG8tSnNvbgogICRyID0gSW52b2tlLVdlYlJlcXVlc3QgLVVyaSAnaHR0cDovLzEyNy4wLjAuMTo4Nzg3L2FwaS9zZXR1cCcgLU1ldGhvZCBQb3N0IC1Cb2R5ICRzIC1Db250ZW50VHlwZSAnYXBwbGljYXRpb24vanNvbicgLVVzZUJhc2ljUGFyc2luZyAtVGltZW91dFNlYyA5MAogIExvZyAoJ3NldHVwICcgKyAkci5TdGF0dXNDb2RlICsgJyAnICsgJHIuQ29udGVudCkKfSBjYXRjaCB7IExvZyAoJ3NldHVwIGZhaWxlZDogJyArICRfLkV4Y2VwdGlvbi5NZXNzYWdlICsgJyAnICsgJF8uRXJyb3JEZXRhaWxzLk1lc3NhZ2UpIH0KCiRsb2dpbkpzID0gImZldGNoKCcvYXBpL2xvZ2luJyx7bWV0aG9kOidQT1NUJyxoZWFkZXJzOnsnY29udGVudC10eXBlJzonYXBwbGljYXRpb24vanNvbid9LGJvZHk6SlNPTi5zdHJpbmdpZnkoe3Bob25lOickKCRlbnY6UEhPTkVfT0ZGKScscGFzc3dvcmQ6J1Rlc3QxMjM0NTYnfSl9KS50aGVuKHI9PnIudGV4dCgpKSIKJHN0ZXBzQSA9IEB7CiAgcG9ydCA9IDk0MDE7IHByb2ZpbGUgPSAiJHJvb3RccHJvZi1hIjsgc3RhcnRVcmwgPSAnaHR0cDovLzEyNy4wLjAuMTo4Nzg3LycKICBzdGVwcyA9IEAoCiAgICBAeyBvcD0nZ290byc7IHVybD0naHR0cDovLzEyNy4wLjAuMTo4Nzg3Lyc7IHdhaXRNcz03MDAwIH0sCiAgICBAeyBvcD0nc2hvdCc7IHBhdGg9IiRzaG90c1wwMy1wcmltYXJ5LWJlZm9yZS1sb2dpbi5wbmciIH0sCiAgICBAeyBvcD0nZXZhbCc7IGxhYmVsPSdsb2dpbic7IGV4cHI9JGxvZ2luSnMgfSwKICAgIEB7IG9wPSdnb3RvJzsgdXJsPSdodHRwOi8vMTI3LjAuMC4xOjg3ODcvIy9wcm9kdWN0cyc7IHdhaXRNcz05MDAwIH0sCiAgICBAeyBvcD0nc2hvdCc7IHBhdGg9IiRzaG90c1wwNC1wcmltYXJ5LWhvbWUucG5nIiB9LAogICAgQHsgb3A9J2V2YWwnOyBsYWJlbD0ncHJpbWFyeSB0ZXh0JzsgZXhwcj0iZG9jdW1lbnQuYm9keS5pbm5lclRleHQuc2xpY2UoMCw0MDApIiB9CiAgKQp9IHwgQ29udmVydFRvLUpzb24gLURlcHRoIDYKU2V0LUNvbnRlbnQgLVBhdGggIiRyb290XHN0ZXBzLWEuanNvbiIgLVZhbHVlICRzdGVwc0EgLUVuY29kaW5nIHV0ZjgKTG9nICctLS0gYnJvd3NlciBBIChwcmltYXJ5KSAtLS0nCiYgJG5vZGUgIiRyb290XHVpLm1qcyIgIiRyb290XHN0ZXBzLWEuanNvbiIgMj4mMSB8IEZvckVhY2gtT2JqZWN0IHsgTG9nICRfIH0KCiMgLS0tLS0tLS0tLSBzZWNvbmQgZGV2aWNlIG92ZXIgdGhlIExBTiAtLS0tLS0tLS0tCkxvZyAnLS0tIHNlY29uZCBkZXZpY2Ugb3ZlciB0aGUgTEFOLCBiZWZvcmUgcGFpcmluZyAtLS0nCiRzdGVwc0IgPSBAewogIHBvcnQgPSA5NDAyOyBwcm9maWxlID0gIiRyb290XHByb2YtYiI7IHN0YXJ0VXJsID0gImh0dHA6Ly8kbGFuYDo4Nzg3LyIKICBzdGVwcyA9IEAoCiAgICBAeyBvcD0nZ290byc7IHVybD0iaHR0cDovLyRsYW5gOjg3ODcvIjsgd2FpdE1zPTgwMDAgfSwKICAgIEB7IG9wPSdzaG90JzsgcGF0aD0iJHNob3RzXDA1LWxpbmtlZC1maXJzdC1vcGVuLnBuZyIgfSwKICAgIEB7IG9wPSdldmFsJzsgbGFiZWw9J2xpbmtlZCBmaXJzdCB0ZXh0JzsgZXhwcj0iZG9jdW1lbnQuYm9keS5pbm5lclRleHQuc2xpY2UoMCw1MDApIiB9CiAgKQp9IHwgQ29udmVydFRvLUpzb24gLURlcHRoIDYKU2V0LUNvbnRlbnQgLVBhdGggIiRyb290XHN0ZXBzLWIuanNvbiIgLVZhbHVlICRzdGVwc0IgLUVuY29kaW5nIHV0ZjgKJiAkbm9kZSAiJHJvb3RcdWkubWpzIiAiJHJvb3Rcc3RlcHMtYi5qc29uIiAyPiYxIHwgRm9yRWFjaC1PYmplY3QgeyBMb2cgJF8gfQoKJHBhaXJDb2RlID0gJG51bGwKdHJ5IHsKICAkaW5mbyA9IChJbnZva2UtV2ViUmVxdWVzdCAtVXJpICdodHRwOi8vMTI3LjAuMC4xOjg3ODcvX19nYXRlL2FwaS9saW5rL2luZm8nIC1Vc2VCYXNpY1BhcnNpbmcgLVRpbWVvdXRTZWMgMjApLkNvbnRlbnQKICBMb2cgKCdsaW5rL2luZm86ICcgKyAkaW5mbykKICAkcGFpckNvZGUgPSAoJGluZm8gfCBDb252ZXJ0RnJvbS1Kc29uKS5jb2RlCn0gY2F0Y2ggeyBMb2cgKCdsaW5rL2luZm8gZmFpbGVkOiAnICsgJF8uRXhjZXB0aW9uLk1lc3NhZ2UpIH0KCiRkZXZJZCA9ICRudWxsCnRyeSB7CiAgJGIgPSBAeyBjb2RlID0gW3N0cmluZ10kcGFpckNvZGU7IGRldmljZU5hbWUgPSAnUEMtMicgfSB8IENvbnZlcnRUby1Kc29uCiAgJHIgPSBJbnZva2UtV2ViUmVxdWVzdCAtVXJpICJodHRwOi8vJGxhbmA6ODc4Ny9hcGkvcGFpciIgLU1ldGhvZCBQb3N0IC1Cb2R5ICRiIC1Db250ZW50VHlwZSAnYXBwbGljYXRpb24vanNvbicgLVVzZUJhc2ljUGFyc2luZyAtVGltZW91dFNlYyAzMAogIExvZyAoJ3BhaXIgKGZyb20gdGhlIExBTiBhZGRyZXNzKSAnICsgJHIuU3RhdHVzQ29kZSArICcgJyArICRyLkNvbnRlbnQpCiAgJGRldklkID0gKCRyLkNvbnRlbnQgfCBDb252ZXJ0RnJvbS1Kc29uKS5kZXZpY2VJZAp9IGNhdGNoIHsKICBMb2cgKCdwYWlyIGZhaWxlZDogJyArICRfLkV4Y2VwdGlvbi5NZXNzYWdlKQogIGlmICgkXy5FcnJvckRldGFpbHMpIHsgTG9nICgnYm9keTogJyArICRfLkVycm9yRGV0YWlscy5NZXNzYWdlKSB9Cn0KCmlmICgkZGV2SWQpIHsKICB0cnkgewogICAgJGEgPSBAeyBpZCA9ICRkZXZJZCB9IHwgQ29udmVydFRvLUpzb24KICAgICRyID0gSW52b2tlLVdlYlJlcXVlc3QgLVVyaSAnaHR0cDovLzEyNy4wLjAuMTo4Nzg3L19fZ2F0ZS9hcGkvbGluay9hcHByb3ZlJyAtTWV0aG9kIFBvc3QgLUJvZHkgJGEgLUNvbnRlbnRUeXBlICdhcHBsaWNhdGlvbi9qc29uJyAtVXNlQmFzaWNQYXJzaW5nIC1UaW1lb3V0U2VjIDMwCiAgICBMb2cgKCdhcHByb3ZlIG9uIHRoZSBwcmltYXJ5ICcgKyAkci5TdGF0dXNDb2RlICsgJyAnICsgJHIuQ29udGVudCkKICB9IGNhdGNoIHsgTG9nICgnYXBwcm92ZSBmYWlsZWQ6ICcgKyAkXy5FeGNlcHRpb24uTWVzc2FnZSArICcgJyArICRfLkVycm9yRGV0YWlscy5NZXNzYWdlKSB9Cn0KJHRvayA9ICRudWxsCmlmICgkZGV2SWQpIHsKICB0cnkgewogICAgJHN0ID0gKEludm9rZS1XZWJSZXF1ZXN0IC1VcmkgImh0dHA6Ly8kbGFuYDo4Nzg3L2FwaS9wYWlyL3N0YXR1cz9kZXZpY2VJZD0kZGV2SWQiIC1Vc2VCYXNpY1BhcnNpbmcgLVRpbWVvdXRTZWMgMzApLkNvbnRlbnQKICAgIExvZyAoJ3BhaXIgc3RhdHVzOiAnICsgJHN0KQogICAgJHRvayA9ICgkc3QgfCBDb252ZXJ0RnJvbS1Kc29uKS50b2tlbgogIH0gY2F0Y2ggeyBMb2cgKCdzdGF0dXMgZmFpbGVkOiAnICsgJF8uRXhjZXB0aW9uLk1lc3NhZ2UpIH0KfQpMb2cgKCdsaW5rZWQgZGV2aWNlIHRva2VuOiAnICsgW2Jvb2xdJHRvaykKCkxvZyAnLS0tIHNlY29uZCBkZXZpY2UgYWdhaW4gYWZ0ZXIgYXBwcm92YWwgKG5vIHRva2VuIGluIHRoZSBjbGllbnQpIC0tLScKJHN0ZXBzQjIgPSBAewogIHBvcnQgPSA5NDAyOyBwcm9maWxlID0gIiRyb290XHByb2YtYiI7IGF0dGFjaCA9ICR0cnVlCiAgc3RlcHMgPSBAKAogICAgQHsgb3A9J2dvdG8nOyB1cmw9Imh0dHA6Ly8kbGFuYDo4Nzg3LyI7IHdhaXRNcz05MDAwIH0sCiAgICBAeyBvcD0nc2hvdCc7IHBhdGg9IiRzaG90c1wwNi1saW5rZWQtYWZ0ZXItcGFpci5wbmciIH0sCiAgICBAeyBvcD0nZXZhbCc7IGxhYmVsPSdsaW5rZWQgYWZ0ZXIgcGFpcic7IGV4cHI9ImRvY3VtZW50LmJvZHkuaW5uZXJUZXh0LnNsaWNlKDAsNjAwKSIgfQogICkKfSB8IENvbnZlcnRUby1Kc29uIC1EZXB0aCA2ClNldC1Db250ZW50IC1QYXRoICIkcm9vdFxzdGVwcy1iMi5qc29uIiAtVmFsdWUgJHN0ZXBzQjIgLUVuY29kaW5nIHV0ZjgKJiAkbm9kZSAiJHJvb3RcdWkubWpzIiAiJHJvb3Rcc3RlcHMtYjIuanNvbiIgMj4mMSB8IEZvckVhY2gtT2JqZWN0IHsgTG9nICRfIH0KCiMgLS0tLS0tLS0tLSBsaW5rZWQgZGV2aWNlIHdpdGggdGhlIHBhaXJpbmcgdG9rZW4gYXR0YWNoZWQgKHdoYXQgYSBjb3JyZWN0IGNsaWVudCB3b3VsZCBzZW5kKSAtLS0tLS0tLS0tCiRpbmplY3QgPSAid2luZG93Ll9fdG9rPSciICsgJHRvayArICInO2NvbnN0IF9mPXdpbmRvdy5mZXRjaDt3aW5kb3cuZmV0Y2g9ZnVuY3Rpb24odSxvKXtvPW98fHt9O3RyeXtjb25zdCBzPVN0cmluZygodSYmdS51cmwpfHx1KTtpZihzLmluZGV4T2YoJy9hcGkvJyk+PTApe28uaGVhZGVycz1PYmplY3QuYXNzaWduKHt9LG8uaGVhZGVyc3x8e30se2F1dGhvcml6YXRpb246J0JlYXJlciAnK3dpbmRvdy5fX3Rva30pO319Y2F0Y2goZSl7fXJldHVybiBfZi5jYWxsKHdpbmRvdyx1LG8pO307Igokc3RlcHNDID0gQHsKICBwb3J0ID0gOTQwMzsgcHJvZmlsZSA9ICIkcm9vdFxwcm9mLWMiOyBzdGFydFVybCA9ICJodHRwOi8vJGxhbmA6ODc4Ny8iOyBpbmplY3QgPSAkaW5qZWN0CiAgc3RlcHMgPSBAKAogICAgQHsgb3A9J2dvdG8nOyB1cmw9Imh0dHA6Ly8kbGFuYDo4Nzg3LyI7IHdhaXRNcz04MDAwIH0sCiAgICBAeyBvcD0nc2hvdCc7IHBhdGg9IiRzaG90c1wwN2EtbGlua2VkLXdpdGgtdG9rZW4ucG5nIiB9LAogICAgQHsgb3A9J2V2YWwnOyBsYWJlbD0nbGlua2VkIHdpdGggdG9rZW4gdGV4dCc7IGV4cHI9ImRvY3VtZW50LmJvZHkuaW5uZXJUZXh0LnNsaWNlKDAsNDAwKSIgfSwKICAgIEB7IG9wPSdldmFsJzsgbGFiZWw9J2xpbmtlZCBsb2dpbic7IGV4cHI9ImZldGNoKCcvYXBpL2xvZ2luJyx7bWV0aG9kOidQT1NUJyxoZWFkZXJzOnsnY29udGVudC10eXBlJzonYXBwbGljYXRpb24vanNvbid9LGJvZHk6SlNPTi5zdHJpbmdpZnkoe3Bob25lOickKCRlbnY6UEhPTkVfT0ZGKScscGFzc3dvcmQ6J1Rlc3QxMjM0NTYnfSl9KS50aGVuKHI9PnIudGV4dCgpKSIgfSwKICAgIEB7IG9wPSdnb3RvJzsgdXJsPSJodHRwOi8vJGxhbmA6ODc4Ny8jL3Byb2R1Y3RzIjsgd2FpdE1zPTkwMDAgfSwKICAgIEB7IG9wPSdzaG90JzsgcGF0aD0iJHNob3RzXDA3Yi1saW5rZWQtaG9tZS5wbmciIH0sCiAgICBAeyBvcD0nZXZhbCc7IGxhYmVsPSdsaW5rZWQgaG9tZSB0ZXh0JzsgZXhwcj0iZG9jdW1lbnQuYm9keS5pbm5lclRleHQuc2xpY2UoMCw0MDApIiB9CiAgKQp9IHwgQ29udmVydFRvLUpzb24gLURlcHRoIDYKU2V0LUNvbnRlbnQgLVBhdGggIiRyb290XHN0ZXBzLWMuanNvbiIgLVZhbHVlICRzdGVwc0MgLUVuY29kaW5nIHV0ZjgKTG9nICctLS0gbGlua2VkIGRldmljZSB3aXRoIHRoZSB0b2tlbiBhdHRhY2hlZCAtLS0nCiYgJG5vZGUgIiRyb290XHVpLm1qcyIgIiRyb290XHN0ZXBzLWMuanNvbiIgMj4mMSB8IEZvckVhY2gtT2JqZWN0IHsgTG9nICRfIH0KCiMgLS0tLS0tLS0tLSBzeW5jIHNwZWVkIC0tLS0tLS0tLS0KTG9nICctLS0gc3luYyBzcGVlZDogY2hhbmdlIG9uIHRoZSBwcmltYXJ5LCB3aGVuIGRvZXMgaXQgc2hvdyBvbiB0aGUgbGlua2VkIGRldmljZSAtLS0nCmZvciAoJG4gPSAxOyAkbiAtbGUgMzsgJG4rKykgewogICRuYW1lID0gIlNZTkMtVEVTVC0kbiIKICAkd2F0Y2ggPSAid2luZG93Ll9fc2Vlbj1udWxsO2NvbnN0IHQ9c2V0SW50ZXJ2YWwoKCk9Pnt0cnl7aWYoZG9jdW1lbnQuYm9keS5pbm5lclRleHQuaW5kZXhPZignJG5hbWUnKT49MCYmIXdpbmRvdy5fX3NlZW4pe3dpbmRvdy5fX3NlZW49RGF0ZS5ub3coKTtjbGVhckludGVydmFsKHQpO319Y2F0Y2goZSl7fX0sMTAwKTsnYXJtZWQnIgogICRzdGVwc1cgPSBAeyBwb3J0ID0gOTQwMzsgYXR0YWNoID0gJHRydWU7IHN0ZXBzID0gQCggQHsgb3A9J2V2YWwnOyBsYWJlbD0nYXJtJzsgZXhwcj0kd2F0Y2ggfSwgQHsgb3A9J2V2YWwnOyBsYWJlbD0ndDAnOyBleHByPSd3aW5kb3cuX190MD1EYXRlLm5vdygpO3dpbmRvdy5fX3QwJyB9ICkgfSB8IENvbnZlcnRUby1Kc29uIC1EZXB0aCA2CiAgU2V0LUNvbnRlbnQgLVBhdGggIiRyb290XHN0ZXBzLXcuanNvbiIgLVZhbHVlICRzdGVwc1cgLUVuY29kaW5nIHV0ZjgKICAmICRub2RlICIkcm9vdFx1aS5tanMiICIkcm9vdFxzdGVwcy13Lmpzb24iIDI+JjEgfCBGb3JFYWNoLU9iamVjdCB7IExvZyAkXyB9CgogICRtayA9ICJmZXRjaCgnL2FwaS9wcm9kdWN0cycse21ldGhvZDonUE9TVCcsaGVhZGVyczp7J2NvbnRlbnQtdHlwZSc6J2FwcGxpY2F0aW9uL2pzb24nfSxib2R5OkpTT04uc3RyaW5naWZ5KHtpbWFnZTonJyxuYW1lOickbmFtZScsY2F0ZWdvcnk6JycscXR5OicxJyxjb3N0OicxMCcscHJpY2U6JzE1JyxiYXJjb2RlOicnLGxvd0F0Om51bGwsbm90ZXM6JycsdW5pdDon2YLYt9i52KknLHVuaXRzOltdLGFjdGl2ZTp0cnVlfSl9KS50aGVuKHI9PnIudGV4dCgpKS50aGVuKHQ9PnQuc2xpY2UoMCwxMjApKSIKICAkc3RlcHNNID0gQHsgcG9ydCA9IDk0MDE7IGF0dGFjaCA9ICR0cnVlOyBzdGVwcyA9IEAoIEB7IG9wPSdldmFsJzsgbGFiZWw9J2NyZWF0ZSc7IGV4cHI9JG1rIH0gKSB9IHwgQ29udmVydFRvLUpzb24gLURlcHRoIDYKICBTZXQtQ29udGVudCAtUGF0aCAiJHJvb3Rcc3RlcHMtbS5qc29uIiAtVmFsdWUgJHN0ZXBzTSAtRW5jb2RpbmcgdXRmOAogIExvZyAoIi0tLSBydW4gIiArICRuICsgIjogY3JlYXRpbmcgIiArICRuYW1lICsgIiBvbiB0aGUgcHJpbWFyeSAtLS0iKQogICYgJG5vZGUgIiRyb290XHVpLm1qcyIgIiRyb290XHN0ZXBzLW0uanNvbiIgMj4mMSB8IEZvckVhY2gtT2JqZWN0IHsgTG9nICRfIH0KCiAgU3RhcnQtU2xlZXAgLVNlY29uZHMgMTUKICAkc3RlcHNSID0gQHsgcG9ydCA9IDk0MDM7IGF0dGFjaCA9ICR0cnVlOyBzdGVwcyA9IEAoIEB7IG9wPSdldmFsJzsgbGFiZWw9J3NlZW4nOyBleHByPSJKU09OLnN0cmluZ2lmeSh7dDA6d2luZG93Ll9fdDAsc2Vlbjp3aW5kb3cuX19zZWVuLGxhZzp3aW5kb3cuX19zZWVuPyh3aW5kb3cuX19zZWVuLXdpbmRvdy5fX3QwKTpudWxsfSkiIH0sIEB7IG9wPSdzaG90JzsgcGF0aD0iJHNob3RzXDA5LXN5bmMtJG4ucG5nIiB9ICkgfSB8IENvbnZlcnRUby1Kc29uIC1EZXB0aCA2CiAgU2V0LUNvbnRlbnQgLVBhdGggIiRyb290XHN0ZXBzLXIuanNvbiIgLVZhbHVlICRzdGVwc1IgLUVuY29kaW5nIHV0ZjgKICAmICRub2RlICIkcm9vdFx1aS5tanMiICIkcm9vdFxzdGVwcy1yLmpzb24iIDI+JjEgfCBGb3JFYWNoLU9iamVjdCB7IExvZyAkXyB9Cn0KCkdldC1DaGlsZEl0ZW0gJHNob3RzIHwgRm9yRWFjaC1PYmplY3QgeyBMb2cgKCdzaG90OiAnICsgJF8uTmFtZSArICcgJyArICRfLkxlbmd0aCkgfQpMb2cgJ0RPTkUtRlVMTCcK'))
-          "scripts written"
-      - name: run
+          $u = "${{ inputs.offline_url || 'https://huggingface.co/datasets/eslam-store-studio/sho-ci-builds/resolve/main/Sho-Offline-Setup-v31.41-final45.exe' }}"
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          Write-Host "downloading $u"
+          Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 900
+          $f = Get-Item $out
+          "installer bytes: $($f.Length)"
+          $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
+          "md5: $md5"
+          $want = "${{ inputs.expected_md5 || '5052b1bd009696962e4cdd078300170e' }}"
+          if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
+          if ($f.Length -lt 100MB) { Write-Error "installer looks truncated"; exit 1 }
+
+      - name: Silent install
         shell: pwsh
-        env:
-          MODE: ${{ inputs.mode }}
-          OFF_URL: ${{ inputs.off_url }}
-          ON_URL: ${{ inputs.on_url }}
-          CODE_OFF: ${{ vars.SHO_OFF_CODE }}
-          PHONE_OFF: '01000000099'
         run: |
-          pwsh -NoProfile -File "$env:GITHUB_WORKSPACE\ci\pairtest.ps1"
-      - uses: actions/upload-artifact@v4
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\setup.exe" -ArgumentList '/S' -PassThru
+          $done = $p.WaitForExit(600000)
+          if (-not $done) {
+            Write-Warning "installer still running after 10 minutes (a UAC prompt cannot be answered here); killing it"
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          } else {
+            "installer exit code: $($p.ExitCode)"
+            if ($p.ExitCode -ne 0) { Write-Error "silent install reported failure (exit $($p.ExitCode))"; exit 1 }
+            "PASS: the silent install reported success (exit 0)"
+          }
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          if (-not (Test-Path $root)) { Write-Error "install dir missing: $root"; exit 1 }
+          "installed under: $root"
+          Get-ChildItem $root -Directory | ForEach-Object { "build dir: $($_.Name)" }
+
+      - name: Launch the app and prove the LAN server answers
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $dir = Get-ChildItem $root -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $dir) { Write-Error "no build dir under $root"; exit 1 }
+          "build dir: $($dir.FullName)"
+          $hostjs = Join-Path $dir.FullName 'Sho\host.mjs'
+          $node = Join-Path $dir.FullName 'Sho\node.exe'
+          if (-not (Test-Path $hostjs)) { Get-ChildItem $dir.FullName -Recurse -Filter host.mjs | Select-Object -First 3 | ForEach-Object { $_.FullName } }
+          if (-not (Test-Path $hostjs)) { Write-Error "host.mjs not found under $($dir.FullName)"; exit 1 }
+          if (-not (Test-Path $node)) { $node = 'node' }
+          $dataDir = Join-Path $env:LOCALAPPDATA 'Sho-Offline\data'
+          New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+          "starting: $node $hostjs (data $dataDir)"
+          $env:SHO_DATA_DIR = $dataDir
+          $p = Start-Process -FilePath $node -ArgumentList "`"$hostjs`"" -WorkingDirectory (Split-Path $hostjs) -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\host.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\host.err.txt"
+          "pid: $($p.Id)"
+          $result = $null
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Seconds 3
+            if ($p.HasExited) { "host exited early with code $($p.ExitCode)"; break }
+            try {
+              $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/api/pair/info' -UseBasicParsing -TimeoutSec 5
+              if ($r.StatusCode -eq 200) { $result = $r.Content; break }
+            } catch { }
+          }
+          "--- diagnostics ---"
+          Get-Process | Where-Object { $_.ProcessName -match 'Sho|node' } | Select-Object ProcessName, Id | Format-Table | Out-String | Write-Host
+          (netstat -ano | Select-String '8787') | Out-String | Write-Host
+          if (Test-Path "$env:RUNNER_TEMP\host.out.txt") { "--- host stdout ---"; Get-Content "$env:RUNNER_TEMP\host.out.txt" -Tail 40 | Out-String | Write-Host }
+          if (Test-Path "$env:RUNNER_TEMP\host.err.txt") { "--- host stderr ---"; Get-Content "$env:RUNNER_TEMP\host.err.txt" -Tail 40 | Out-String | Write-Host }
+          if ($result) {
+            "pair/info answered: $result"
+            Set-Content -Path "$env:RUNNER_TEMP\pair-info.txt" -Value $result
+          } else {
+            Set-Content -Path "$env:RUNNER_TEMP\pair-info.txt" -Value 'NO ANSWER from http://127.0.0.1:8787/api/pair/info'
+          }
+
+      - name: Screenshot proof
+        if: always()
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'windows-app.png'
+          $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+          if (-not (Test-Path $edge)) { $edge = 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' }
+          Write-Host "edge: $edge (exists: $(Test-Path $edge))"
+          try { $code = (Invoke-WebRequest -Uri 'http://127.0.0.1:8787/' -UseBasicParsing -TimeoutSec 15).StatusCode; Write-Host "app page status: $code" } catch { Write-Host "app page request failed: $($_.Exception.Message)" }
+          if (Test-Path $edge) {
+            $prof = Join-Path $env:RUNNER_TEMP 'edge-profile'
+            $log = Join-Path $env:RUNNER_TEMP 'edge.log'
+            $eargs = @('--headless','--disable-gpu','--no-sandbox','--no-first-run','--no-default-browser-check',"--user-data-dir=$prof",'--hide-scrollbars','--window-size=1280,900','--virtual-time-budget=20000',"--screenshot=$out",'http://127.0.0.1:8787/')
+            & $edge @eargs *> $log
+            Start-Sleep -Seconds 2
+            if (Test-Path $log) { Write-Host '--- edge log ---'; Get-Content $log -Tail 20 | Out-String | Write-Host }
+          }
+          if (Test-Path $out) {
+            "saved the app page screenshot: $out ($((Get-Item $out).Length) bytes)"
+          } else {
+            Write-Host 'headless Edge produced nothing, falling back to a desktop capture'
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $vs = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $vs.Width, $vs.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($vs.Left, $vs.Top, 0, 0, $bmp.Size)
+            $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
+            "saved desktop fallback: $out ($($vs.Width)x$($vs.Height))"
+          }
+
+      - name: Assert the LAN endpoint answered
+        shell: pwsh
+        run: |
+          $p = "$env:RUNNER_TEMP\pair-info.txt"
+          if (-not (Test-Path $p)) { Write-Error "no result file"; exit 1 }
+          $body = Get-Content $p -Raw
+          "pair/info body: $body"
+          if ($body -notmatch '"ok"|"lan"|"code"|"host"') { Write-Error "LAN endpoint did not return the pair info"; exit 1 }
+
+      - name: Prove a slow hardware query cannot stop the app
+        if: always()
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $build = Get-ChildItem $root -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          $exe = Join-Path $build.FullName 'Sho\node.exe'
+          $script = Join-Path $build.FullName 'Sho\host.mjs'
+          "build under test: $($build.Name)"
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          # force a fresh fingerprint computation so the slow query really runs
+          Remove-Item -Force -ErrorAction SilentlyContinue "$env:LOCALAPPDATA\Sho-Offline\fingerprint.json"
+          Remove-Item -Force -ErrorAction SilentlyContinue "$env:LOCALAPPDATA\Sho-Offline\data\fingerprint.json"
+          Remove-Item -Force -ErrorAction SilentlyContinue "$env:LOCALAPPDATA\Sho-Offline\data\fp-cache.json"
+          Remove-Item -Force -ErrorAction SilentlyContinue "C:\ProgramData\Sho\fingerprint.json"
+          $env:SHO_FP_SLOW = 'Win32_ComputerSystemProduct'
+          $env:SHO_DATA_DIR = Join-Path $env:LOCALAPPDATA 'Sho-Offline\data'
+          $out = Join-Path $env:RUNNER_TEMP 'slow-host.out.txt'
+          $err = Join-Path $env:RUNNER_TEMP 'slow-host.err.txt'
+          $p = Start-Process -FilePath $exe -ArgumentList $script -PassThru -NoNewWindow -RedirectStandardOutput $out -RedirectStandardError $err
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $ok = $false
+          while ($sw.Elapsed.TotalSeconds -lt 20) {
+            Start-Sleep -Milliseconds 500
+            try {
+              $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8787/api/pair/info' -UseBasicParsing -TimeoutSec 3
+              if ($r.StatusCode -eq 200) { $ok = $true; "answered after $([int]$sw.Elapsed.TotalSeconds)s while a hardware query was sleeping: $($r.Content)"; break }
+            } catch { }
+          }
+          "--- slow host stdout ---"
+          if (Test-Path $out) { Get-Content $out -Tail 30 | Out-String | Write-Host }
+          if (Test-Path $err) { "--- slow host stderr ---"; Get-Content $err -Tail 10 | Out-String | Write-Host }
+          $fpLine = if (Test-Path $out) { Get-Content $out | Select-String 'device fingerprint' | Select-Object -Last 1 } else { '' }
+          "fingerprint line: $fpLine"
+          if (-not ($fpLine -match 'board_uuid')) { "the slow board_uuid query was left out of the identity, as intended" } else { Write-Error "the slow query still ended up in the identity"; exit 1 }
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          if (-not $ok) { Write-Error "the app did not answer while a hardware query was slow"; exit 1 }
+
+      - name: Activation must succeed on a stored identity (no hardware ids)
+        if: always()
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $build = Get-ChildItem $root -Directory | Sort-Object Name -Descending | Select-Object -First 1
+          $src = Join-Path $build.FullName 'Sho'
+          $work = Join-Path $env:RUNNER_TEMP 'act'
+          Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $work | Out-Null
+          Copy-Item -Path (Join-Path $src '*') -Destination $work -Recurse -Force
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $b64 = 'aW1wb3J0IGh0dHAgZnJvbSAnbm9kZTpodHRwJzsKaW1wb3J0IGNyeXB0byBmcm9tICdub2RlOmNyeXB0byc7CmltcG9ydCBmcyBmcm9tICdub2RlOmZzJzsKaW1wb3J0IHBhdGggZnJvbSAnbm9kZTpwYXRoJzsKaW1wb3J0IHsgc3Bhd24sIHNwYXduU3luYyB9IGZyb20gJ25vZGU6Y2hpbGRfcHJvY2Vzcyc7Cgpjb25zdCB3b3JrID0gcHJvY2Vzcy5hcmd2WzJdOwpjb25zdCB0bXAgPSBwYXRoLmRpcm5hbWUod29yayk7CmNvbnN0IGRhdGFEaXIgPSBwYXRoLmpvaW4odG1wLCAnYWN0ZGF0YScpOwpmcy5ybVN5bmMoZGF0YURpciwgeyByZWN1cnNpdmU6IHRydWUsIGZvcmNlOiB0cnVlIH0pOwpmcy5ta2RpclN5bmMoZGF0YURpciwgeyByZWN1cnNpdmU6IHRydWUgfSk7Ci8vIG5vIHN0YWxlIGlkZW50aXR5IGZyb20gZWFybGllciBzdGVwcyBtYXkgYmUgcmV1c2VkCmZvciAoY29uc3QgZiBvZiBbCiAgcGF0aC5qb2luKGRhdGFEaXIsICdmaW5nZXJwcmludC5qc29uJyksCiAgcGF0aC5qb2luKGRhdGFEaXIsICdmcC1jYWNoZS5qc29uJyksCiAgcGF0aC5qb2luKHByb2Nlc3MuZW52LkxPQ0FMQVBQREFUQSB8fCAnJywgJ1Noby1PZmZsaW5lJywgJ2ZpbmdlcnByaW50Lmpzb24nKSwKICBwYXRoLmpvaW4ocHJvY2Vzcy5lbnYuTE9DQUxBUFBEQVRBIHx8ICcnLCAnU2hvLU9mZmxpbmUnLCAnZGF0YScsICdmaW5nZXJwcmludC5qc29uJyksCiAgJ0M6XFxQcm9ncmFtRGF0YVxcU2hvXFxmaW5nZXJwcmludC5qc29uJywKXSkgeyB0cnkgeyBmcy5ybVN5bmMoZiwgeyBmb3JjZTogdHJ1ZSB9KTsgfSBjYXRjaCB7IH0gfQoKY29uc3Qga3AgPSBjcnlwdG8uZ2VuZXJhdGVLZXlQYWlyU3luYygnZWMnLCB7IG5hbWVkQ3VydmU6ICdQLTI1NicgfSk7CmNvbnN0IHB1YiA9IGtwLnB1YmxpY0tleS5leHBvcnQoeyB0eXBlOiAnc3BraScsIGZvcm1hdDogJ2RlcicgfSkudG9TdHJpbmcoJ2Jhc2U2NCcpOwpjb25zdCBjZmdQYXRoID0gcGF0aC5qb2luKHdvcmssICdzaG8uY29uZmlnLmpzb24nKTsKY29uc3QgY2ZnID0gSlNPTi5wYXJzZShmcy5yZWFkRmlsZVN5bmMoY2ZnUGF0aCwgJ3V0ZjgnKSk7CmNmZy5zZXJ2ZXJVcmwgPSAnaHR0cDovLzEyNy4wLjAuMTo4OTMxJzsKY2ZnLnBvcnQgPSA4OTMyOwpjZmcubGFuID0gZmFsc2U7CmNmZy5zaWduUHVibGljS2V5ID0gcHViOwpmcy53cml0ZUZpbGVTeW5jKGNmZ1BhdGgsIEpTT04uc3RyaW5naWZ5KGNmZywgbnVsbCwgMikpOwpmcy53cml0ZUZpbGVTeW5jKHBhdGguam9pbih0bXAsICdjZmcuZ29vZC5qc29uJyksIEpTT04uc3RyaW5naWZ5KGNmZywgbnVsbCwgMikpOwoKY29uc3QgYjY0dSA9IGIgPT4gQnVmZmVyLmZyb20oYikudG9TdHJpbmcoJ2Jhc2U2NCcpLnJlcGxhY2UoL1wrL2csICctJykucmVwbGFjZSgvXC8vZywgJ18nKS5yZXBsYWNlKC89KyQvLCAnJyk7CmNvbnN0IHNpZ24gPSBvID0+IHsgY29uc3QgZCA9IEJ1ZmZlci5mcm9tKEpTT04uc3RyaW5naWZ5KG8pLCAndXRmOCcpOyByZXR1cm4gJ3YzLicgKyBiNjR1KGQpICsgJy4nICsgYjY0dShjcnlwdG8uc2lnbignc2hhMjU2JywgZCwgeyBrZXk6IGtwLnByaXZhdGVLZXksIGRzYUVuY29kaW5nOiAnaWVlZS1wMTM2MycgfSkpOyB9OwpsZXQgc2VlbiA9IG51bGw7CmNvbnN0IG1vY2sgPSBodHRwLmNyZWF0ZVNlcnZlcigocmVxLCByZXMpID0+IHsKICBsZXQgYiA9ICcnOyByZXEub24oJ2RhdGEnLCBjID0+IGIgKz0gYyk7IHJlcS5vbignZW5kJywgKCkgPT4gewogICAgY29uc3Qgc2VuZCA9IG8gPT4geyByZXMud3JpdGVIZWFkKDIwMCwgeyAnQ29udGVudC1UeXBlJzogJ2FwcGxpY2F0aW9uL2pzb24nIH0pOyByZXMuZW5kKEpTT04uc3RyaW5naWZ5KG8pKTsgfTsKICAgIGlmIChyZXEudXJsID09PSAnL2FwaS9saWNlbnNlL2FjdGl2YXRlJykgewogICAgICBsZXQgaiA9IHt9OyB0cnkgeyBqID0gSlNPTi5wYXJzZShiKTsgfSBjYXRjaCB7IH0KICAgICAgc2VlbiA9IGo7CiAgICAgIGlmIChTdHJpbmcoai5jb2RlIHx8ICcnKS50b1VwcGVyQ2FzZSgpID09PSAnR09PRC1DSS0xJykgcmV0dXJuIHNlbmQoeyBvazogdHJ1ZSwgYmxvYjogc2lnbih7IHY6IDMsIGRldmljZTogai5mcEhhc2gsIGlzc3VlZDogbmV3IERhdGUoKS50b0lTT1N0cmluZygpLCBleHBpcmVzOiBuZXcgRGF0ZShEYXRlLm5vdygpICsgMzY1ICogODY0ZTUpLnRvSVNPU3RyaW5nKCksIGN1c3RvbWVyOiAnQ0knIH0pIH0pOwogICAgICByZXR1cm4gc2VuZCh7IG9rOiBmYWxzZSwgbmVlZDogJ2JhZF9jb2RlJywgZXJyb3I6ICdiYWQgY29kZScgfSk7CiAgICB9CiAgICBpZiAocmVxLnVybCA9PT0gJy9hcGkvbGljZW5zZS9jaGVja2luJykgcmV0dXJuIHNlbmQoeyBvazogdHJ1ZSwgcmVuZXdlZDogZmFsc2UgfSk7CiAgICBpZiAocmVxLnVybCA9PT0gJy8nKSB7IHJlcy53cml0ZUhlYWQoMjAwKTsgcmVzLmVuZCgnb2snKTsgcmV0dXJuOyB9CiAgICByZXMud3JpdGVIZWFkKDQwNCk7IHJlcy5lbmQoJ3t9Jyk7CiAgfSk7Cn0pOwphd2FpdCBuZXcgUHJvbWlzZSgocmVzLCByZWopID0+IHsgbW9jay5vbmNlKCdlcnJvcicsIHJlaik7IG1vY2subGlzdGVuKDg5MzEsICcxMjcuMC4wLjEnLCByZXMpOyB9KTsKY29uc29sZS5sb2coJ21vY2sgbGljZW5jZSBzZXJ2ZXIgdXAgb24gODkzMScpOwoKY29uc3Qgbm9kZSA9IHBhdGguam9pbih3b3JrLCAnbm9kZS5leGUnKTsKY29uc3QgZW52ID0geyAuLi5wcm9jZXNzLmVudiwgU0hPX0RBVEFfRElSOiBkYXRhRGlyLCBTSE9fUE9SVDogJzg5MzInLCBTSE9fRlBfUVVFUllfTVM6ICcxJywgU0hPX0ZQX1RPVEFMX01TOiAnMScsIFNIT19GUF9OT19IQVJEV0FSRTogJzEnIH07CmNvbnN0IGhvc3QgPSBzcGF3bihub2RlLCBbcGF0aC5qb2luKHdvcmssICdob3N0Lm1qcycpXSwgeyBjd2Q6IHdvcmssIGVudiB9KTsKbGV0IGxvZyA9ICcnOwpob3N0LnN0ZG91dC5vbignZGF0YScsIGQgPT4gbG9nICs9IGQpOyBob3N0LnN0ZGVyci5vbignZGF0YScsIGQgPT4gbG9nICs9IGQpOwpjb25zdCB0YWlsID0gKCkgPT4gbG9nLnNwbGl0KCdcbicpLmZpbHRlcihCb29sZWFuKS5zbGljZSgtMjUpLmpvaW4oJ1xuJyk7CmNvbnN0IGtpbGwgPSAoKSA9PiB7IHRyeSB7IHNwYXduU3luYygndGFza2tpbGwnLCBbJy9waWQnLCBTdHJpbmcoaG9zdC5waWQpLCAnL1QnLCAnL0YnXSk7IH0gY2F0Y2ggeyB9IHRyeSB7IGhvc3Qua2lsbCgpOyB9IGNhdGNoIHsgfSB9Owpjb25zdCBmYWlsID0gKG1zZykgPT4geyBjb25zb2xlLmxvZygnRkFJTDogJyArIG1zZyk7IGNvbnNvbGUubG9nKCctLS0gaG9zdCBsb2cgLS0tXG4nICsgdGFpbCgpKTsga2lsbCgpOyBtb2NrLmNsb3NlKCk7IHByb2Nlc3MuZXhpdCgxKTsgfTsKCmNvbnN0IGdldCA9IChwLCBtcyA9IDMwMDApID0+IG5ldyBQcm9taXNlKHIgPT4gewogIGNvbnN0IHEgPSBodHRwLmdldCh7IGhvc3Q6ICcxMjcuMC4wLjEnLCBwb3J0OiA4OTMyLCBwYXRoOiBwLCB0aW1lb3V0OiBtcyB9LCByZXMgPT4geyBsZXQgYiA9ICcnOyByZXMub24oJ2RhdGEnLCBjID0+IGIgKz0gYyk7IHJlcy5vbignZW5kJywgKCkgPT4gcih7IHM6IHJlcy5zdGF0dXNDb2RlLCBiIH0pKTsgfSk7CiAgcS5vbigndGltZW91dCcsICgpID0+IHsgcS5kZXN0cm95KCk7IHIoeyBzOiAwLCBiOiAnJyB9KTsgfSk7IHEub24oJ2Vycm9yJywgKCkgPT4gcih7IHM6IDAsIGI6ICcnIH0pKTsKfSk7CmNvbnN0IHBvc3QgPSAocCwgbywgbXMgPSAyNTAwMCkgPT4gbmV3IFByb21pc2UociA9PiB7CiAgY29uc3QgZCA9IEpTT04uc3RyaW5naWZ5KG8pOwogIGNvbnN0IHEgPSBodHRwLnJlcXVlc3QoeyBob3N0OiAnMTI3LjAuMC4xJywgcG9ydDogODkzMiwgcGF0aDogcCwgbWV0aG9kOiAnUE9TVCcsIHRpbWVvdXQ6IG1zLCBoZWFkZXJzOiB7ICdDb250ZW50LVR5cGUnOiAnYXBwbGljYXRpb24vanNvbicsICdDb250ZW50LUxlbmd0aCc6IEJ1ZmZlci5ieXRlTGVuZ3RoKGQpIH0gfSwgcmVzID0+IHsgbGV0IGIgPSAnJzsgcmVzLm9uKCdkYXRhJywgYyA9PiBiICs9IGMpOyByZXMub24oJ2VuZCcsICgpID0+IHIoeyBzOiByZXMuc3RhdHVzQ29kZSwgYiB9KSk7IH0pOwogIHEub24oJ3RpbWVvdXQnLCAoKSA9PiB7IHEuZGVzdHJveSgpOyByKHsgczogMCwgYjogJ3RpbWVvdXQnIH0pOyB9KTsgcS5vbignZXJyb3InLCBlID0+IHIoeyBzOiAwLCBiOiBTdHJpbmcoZS5tZXNzYWdlKSB9KSk7IHEuZW5kKGQpOwp9KTsKY29uc3Qgc2xlZXAgPSBtcyA9PiBuZXcgUHJvbWlzZShyID0+IHNldFRpbWVvdXQociwgbXMpKTsKCmxldCBzdCA9IG51bGw7CmZvciAobGV0IGkgPSAwOyBpIDwgMTIwOyBpKyspIHsKICBjb25zdCByID0gYXdhaXQgZ2V0KCcvX19nYXRlL2FwaS9zdGF0ZScpOwogIGlmIChyLnMgPT09IDIwMCkgeyBzdCA9IHIuYjsgYnJlYWs7IH0KICBpZiAoaG9zdC5leGl0Q29kZSAhPT0gbnVsbCkgYnJlYWs7CiAgYXdhaXQgc2xlZXAoNTAwKTsKfQppZiAoIXN0KSBmYWlsKCd0aGUgYXBwIG5ldmVyIGFuc3dlcmVkIG9uIDg5MzInKTsKY29uc29sZS5sb2coJ3N0YXRlIGJlZm9yZSBhY3RpdmF0aW9uOiAnICsgc3QpOwpjb25zdCBzaiA9IEpTT04ucGFyc2Uoc3QpOwpjb25zdCBjb21wcyA9IChzai5jb21wb25lbnRzIHx8IFtdKS5qb2luKCcrJyk7CmNvbnNvbGUubG9nKCdpZGVudGl0eSBjb21wb25lbnRzOiAnICsgY29tcHMpOwppZiAoIS9sb2NhbF9pZHxpbnN0YWxsX2lkLy50ZXN0KGNvbXBzKSkgZmFpbCgnZXhwZWN0ZWQgYSBzdG9yZWQgaWRlbnRpdHksIGdvdDogJyArIGNvbXBzKTsKY29uc3QgYWN0ID0gYXdhaXQgcG9zdCgnL19fZ2F0ZS9hcGkvYWN0aXZhdGUnLCB7IHBob25lOiAnMDEwOTA5MjYyMTMnLCBjb2RlOiAnR09PRC1DSS0xJyB9KTsKY29uc29sZS5sb2coJ2FjdGl2YXRlIHJlc3BvbnNlOiAnICsgYWN0LmIpOwpsZXQgYWogPSB7fTsgdHJ5IHsgYWogPSBKU09OLnBhcnNlKGFjdC5iKTsgfSBjYXRjaCB7IH0KaWYgKCFhai5vaykgZmFpbCgnYWN0aXZhdGlvbiB3YXMgcmVmdXNlZCBvbiBhIHN0b3JlZCBpZGVudGl0eScpOwppZiAoYWouc3RhdGUgIT09ICdhY3RpdmUnKSBmYWlsKCdhY3RpdmF0aW9uIGRpZCBub3QgdW5sb2NrIHRoZSBhcHAnKTsKaWYgKCFzZWVuIHx8ICEvXlNITy1bMC05QS1GXXs0fS1bMC05QS1GXXs0fS1bMC05QS1GXXs0fSQvLnRlc3QoU3RyaW5nKHNlZW4uZGV2aWNlSWQgfHwgJycpKSkgZmFpbCgnYmFkIGRldmljZSBpZCBzZW50IHRvIHRoZSBsaWNlbmNlIHNlcnZlcjogJyArIChzZWVuICYmIHNlZW4uZGV2aWNlSWQpKTsKY29uc29sZS5sb2coJ2RldmljZSBpZCBzZW50IHRvIHRoZSBsaWNlbmNlIHNlcnZlcjogJyArIHNlZW4uZGV2aWNlSWQpOwpjb25zb2xlLmxvZygnUEFTUzogYWN0aXZhdGlvbiBzdWNjZWVkZWQgb24gYSBzdG9yZWQgaWRlbnRpdHkgKCcgKyBjb21wcyArICcpJyk7CmtpbGwoKTsgbW9jay5jbG9zZSgpOyBwcm9jZXNzLmV4aXQoMCk7Cg=='
+          $testPath = Join-Path $env:RUNNER_TEMP 'act-test.mjs'
+          [IO.File]::WriteAllBytes($testPath, [Convert]::FromBase64String($b64))
+          & (Join-Path $work 'node.exe') $testPath $work
+          $code = $LASTEXITCODE
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          if ($code -ne 0) { Write-Error "the stored-identity activation test failed (exit $code)"; exit 1 }
+
+      - name: A disabled licence locks the app and carries the panel's reason
+        if: always()
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'act'
+          if (-not (Test-Path (Join-Path $work 'node.exe'))) { Write-Error 'the activation step did not leave the app copy behind'; exit 1 }
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 2
+          $b64 = 'aW1wb3J0IGh0dHAgZnJvbSAnbm9kZTpodHRwJzsKaW1wb3J0IGNyeXB0byBmcm9tICdub2RlOmNyeXB0byc7CmltcG9ydCBmcyBmcm9tICdub2RlOmZzJzsKaW1wb3J0IHBhdGggZnJvbSAnbm9kZTpwYXRoJzsKaW1wb3J0IHsgc3Bhd24sIHNwYXduU3luYyB9IGZyb20gJ25vZGU6Y2hpbGRfcHJvY2Vzcyc7Cgpjb25zdCB3b3JrID0gcHJvY2Vzcy5hcmd2WzJdOwpjb25zdCB0bXAgPSBwYXRoLmRpcm5hbWUod29yayk7CmNvbnN0IGRhdGFEaXIgPSBwYXRoLmpvaW4odG1wLCAnc3VzcGRhdGEnKTsKZnMucm1TeW5jKGRhdGFEaXIsIHsgcmVjdXJzaXZlOiB0cnVlLCBmb3JjZTogdHJ1ZSB9KTsKZnMubWtkaXJTeW5jKGRhdGFEaXIsIHsgcmVjdXJzaXZlOiB0cnVlIH0pOwpmb3IgKGNvbnN0IGYgb2YgW3BhdGguam9pbihkYXRhRGlyLCAnZmluZ2VycHJpbnQuanNvbicpLCBwYXRoLmpvaW4oZGF0YURpciwgJ2ZwLWNhY2hlLmpzb24nKSwKICBwYXRoLmpvaW4ocHJvY2Vzcy5lbnYuTE9DQUxBUFBEQVRBIHx8ICcnLCAnU2hvLU9mZmxpbmUnLCAnZmluZ2VycHJpbnQuanNvbicpLAogIHBhdGguam9pbihwcm9jZXNzLmVudi5MT0NBTEFQUERBVEEgfHwgJycsICdTaG8tT2ZmbGluZScsICdkYXRhJywgJ2ZpbmdlcnByaW50Lmpzb24nKSwKICAnQzpcXFByb2dyYW1EYXRhXFxTaG9cXGZpbmdlcnByaW50Lmpzb24nXSkgeyB0cnkgeyBmcy5ybVN5bmMoZiwgeyBmb3JjZTogdHJ1ZSB9KTsgfSBjYXRjaCB7IH0gfQoKY29uc3QgUkVBU09OID0gJ9in2YTYtNmK2YMg2LHYrNi5INmF2LHYqtmK2YYg4oCUINin2YTYqtix2K7Ziti1INmF2YjZgtmI2YEg2YTYrdivINmF2Kcg2YrYqtmFINin2YTYqti12YHZitipJzsKY29uc3Qga3AgPSBjcnlwdG8uZ2VuZXJhdGVLZXlQYWlyU3luYygnZWMnLCB7IG5hbWVkQ3VydmU6ICdQLTI1NicgfSk7CmNvbnN0IHB1YiA9IGtwLnB1YmxpY0tleS5leHBvcnQoeyB0eXBlOiAnc3BraScsIGZvcm1hdDogJ2RlcicgfSkudG9TdHJpbmcoJ2Jhc2U2NCcpOwpjb25zdCBjZmdQYXRoID0gcGF0aC5qb2luKHdvcmssICdzaG8uY29uZmlnLmpzb24nKTsKY29uc3QgY2ZnID0gSlNPTi5wYXJzZShmcy5yZWFkRmlsZVN5bmMoY2ZnUGF0aCwgJ3V0ZjgnKSk7CmNmZy5zZXJ2ZXJVcmwgPSAnaHR0cDovLzEyNy4wLjAuMTo4OTM0JzsKY2ZnLnBvcnQgPSA4OTM1OwpjZmcubGFuID0gZmFsc2U7CmNmZy5zaWduUHVibGljS2V5ID0gcHViOwpmcy53cml0ZUZpbGVTeW5jKGNmZ1BhdGgsIEpTT04uc3RyaW5naWZ5KGNmZywgbnVsbCwgMikpOwoKY29uc3QgYjY0dSA9IGIgPT4gQnVmZmVyLmZyb20oYikudG9TdHJpbmcoJ2Jhc2U2NCcpLnJlcGxhY2UoL1wrL2csICctJykucmVwbGFjZSgvXC8vZywgJ18nKS5yZXBsYWNlKC89KyQvLCAnJyk7CmNvbnN0IHNpZ24gPSBvID0+IHsgY29uc3QgZCA9IEJ1ZmZlci5mcm9tKEpTT04uc3RyaW5naWZ5KG8pLCAndXRmOCcpOyByZXR1cm4gJ3YzLicgKyBiNjR1KGQpICsgJy4nICsgYjY0dShjcnlwdG8uc2lnbignc2hhMjU2JywgZCwgeyBrZXk6IGtwLnByaXZhdGVLZXksIGRzYUVuY29kaW5nOiAnaWVlZS1wMTM2MycgfSkpOyB9OwpsZXQgc3VzcGVuZGVkID0gZmFsc2U7CmxldCBjaGVja2lucyA9IDA7CmNvbnN0IG1vY2sgPSBodHRwLmNyZWF0ZVNlcnZlcigocmVxLCByZXMpID0+IHsKICBsZXQgYiA9ICcnOyByZXEub24oJ2RhdGEnLCBjID0+IGIgKz0gYyk7IHJlcS5vbignZW5kJywgKCkgPT4gewogICAgY29uc3Qgc2VuZCA9IG8gPT4geyByZXMud3JpdGVIZWFkKDIwMCwgeyAnQ29udGVudC1UeXBlJzogJ2FwcGxpY2F0aW9uL2pzb24nIH0pOyByZXMuZW5kKEpTT04uc3RyaW5naWZ5KG8pKTsgfTsKICAgIGlmIChyZXEudXJsID09PSAnL2FwaS9saWNlbnNlL2FjdGl2YXRlJykgewogICAgICBsZXQgaiA9IHt9OyB0cnkgeyBqID0gSlNPTi5wYXJzZShiKTsgfSBjYXRjaCB7IH0KICAgICAgcmV0dXJuIHNlbmQoeyBvazogdHJ1ZSwgYmxvYjogc2lnbih7IHY6IDMsIGRldmljZTogai5mcEhhc2gsIGlzc3VlZDogbmV3IERhdGUoKS50b0lTT1N0cmluZygpLCBleHBpcmVzOiBuZXcgRGF0ZShEYXRlLm5vdygpICsgMzY1ICogODY0ZTUpLnRvSVNPU3RyaW5nKCksIGN1c3RvbWVyOiAnQ0knIH0pIH0pOwogICAgfQogICAgaWYgKHJlcS51cmwgPT09ICcvYXBpL2NoZWNraW4nKSB7CiAgICAgIGNoZWNraW5zKys7CiAgICAgIGlmIChzdXNwZW5kZWQpIHJldHVybiBzZW5kKHsgc3RhdHVzOiAnc3VzcGVuZGVkJywgcmVhc29uOiBSRUFTT04gfSk7CiAgICAgIGxldCBqID0ge307IHRyeSB7IGogPSBKU09OLnBhcnNlKGIpOyB9IGNhdGNoIHsgfQogICAgICByZXR1cm4gc2VuZCh7IHN0YXR1czogJ2FjdGl2ZScsIGJsb2I6IHNpZ24oeyB2OiAzLCBkZXZpY2U6IGouZGV2aWNlLCBpc3N1ZWQ6IG5ldyBEYXRlKCkudG9JU09TdHJpbmcoKSwgZXhwaXJlczogbmV3IERhdGUoRGF0ZS5ub3coKSArIDM2NSAqIDg2NGU1KS50b0lTT1N0cmluZygpLCBjdXN0b21lcjogJ0NJJyB9KSB9KTsKICAgIH0KICAgIGlmIChyZXEudXJsID09PSAnLycpIHsgcmVzLndyaXRlSGVhZCgyMDApOyByZXMuZW5kKCdvaycpOyByZXR1cm47IH0KICAgIHJlcy53cml0ZUhlYWQoNDA0KTsgcmVzLmVuZCgne30nKTsKICB9KTsKfSk7CmF3YWl0IG5ldyBQcm9taXNlKChyZXMsIHJlaikgPT4geyBtb2NrLm9uY2UoJ2Vycm9yJywgcmVqKTsgbW9jay5saXN0ZW4oODkzNCwgJzEyNy4wLjAuMScsIHJlcyk7IH0pOwpjb25zb2xlLmxvZygnbW9jayBsaWNlbmNlIHNlcnZlciB1cCBvbiA4OTM0Jyk7Cgpjb25zdCBub2RlID0gcGF0aC5qb2luKHdvcmssICdub2RlLmV4ZScpOwpjb25zdCBlbnYgPSB7IC4uLnByb2Nlc3MuZW52LCBTSE9fREFUQV9ESVI6IGRhdGFEaXIsIFNIT19QT1JUOiAnODkzNScsIFNIT19GUF9OT19IQVJEV0FSRTogJzEnIH07CmNvbnN0IGhvc3QgPSBzcGF3bihub2RlLCBbcGF0aC5qb2luKHdvcmssICdob3N0Lm1qcycpXSwgeyBjd2Q6IHdvcmssIGVudiB9KTsKbGV0IGxvZyA9ICcnOyBob3N0LnN0ZG91dC5vbignZGF0YScsIGQgPT4gbG9nICs9IGQpOyBob3N0LnN0ZGVyci5vbignZGF0YScsIGQgPT4gbG9nICs9IGQpOwpjb25zdCB0YWlsID0gKCkgPT4gbG9nLnNwbGl0KCdcbicpLmZpbHRlcihCb29sZWFuKS5zbGljZSgtMjUpLmpvaW4oJ1xuJyk7CmNvbnN0IGtpbGwgPSAoKSA9PiB7IHRyeSB7IHNwYXduU3luYygndGFza2tpbGwnLCBbJy9waWQnLCBTdHJpbmcoaG9zdC5waWQpLCAnL1QnLCAnL0YnXSk7IH0gY2F0Y2ggeyB9IHRyeSB7IGhvc3Qua2lsbCgpOyB9IGNhdGNoIHsgfSB9Owpjb25zdCBmYWlsID0gKG0pID0+IHsgY29uc29sZS5sb2coJ0ZBSUw6ICcgKyBtKTsgY29uc29sZS5sb2coJy0tLSBob3N0IGxvZyAtLS1cbicgKyB0YWlsKCkpOyBraWxsKCk7IG1vY2suY2xvc2UoKTsgcHJvY2Vzcy5leGl0KDEpOyB9Owpjb25zdCBnZXQgPSAocCwgbXMgPSA0MDAwKSA9PiBuZXcgUHJvbWlzZShyID0+IHsgY29uc3QgcSA9IGh0dHAuZ2V0KHsgaG9zdDogJzEyNy4wLjAuMScsIHBvcnQ6IDg5MzUsIHBhdGg6IHAsIHRpbWVvdXQ6IG1zIH0sIHJlcyA9PiB7IGxldCBiID0gJyc7IHJlcy5vbignZGF0YScsIGMgPT4gYiArPSBjKTsgcmVzLm9uKCdlbmQnLCAoKSA9PiByKHsgczogcmVzLnN0YXR1c0NvZGUsIGIgfSkpOyB9KTsgcS5vbigndGltZW91dCcsICgpID0+IHsgcS5kZXN0cm95KCk7IHIoeyBzOiAwLCBiOiAnJyB9KTsgfSk7IHEub24oJ2Vycm9yJywgKCkgPT4gcih7IHM6IDAsIGI6ICcnIH0pKTsgfSk7CmNvbnN0IHBvc3QgPSAocCwgbywgbXMgPSAyNTAwMCkgPT4gbmV3IFByb21pc2UociA9PiB7IGNvbnN0IGQgPSBKU09OLnN0cmluZ2lmeShvKTsgY29uc3QgcSA9IGh0dHAucmVxdWVzdCh7IGhvc3Q6ICcxMjcuMC4wLjEnLCBwb3J0OiA4OTM1LCBwYXRoOiBwLCBtZXRob2Q6ICdQT1NUJywgdGltZW91dDogbXMsIGhlYWRlcnM6IHsgJ0NvbnRlbnQtVHlwZSc6ICdhcHBsaWNhdGlvbi9qc29uJywgJ0NvbnRlbnQtTGVuZ3RoJzogQnVmZmVyLmJ5dGVMZW5ndGgoZCkgfSB9LCByZXMgPT4geyBsZXQgYiA9ICcnOyByZXMub24oJ2RhdGEnLCBjID0+IGIgKz0gYyk7IHJlcy5vbignZW5kJywgKCkgPT4gcih7IHM6IHJlcy5zdGF0dXNDb2RlLCBiIH0pKTsgfSk7IHEub24oJ3RpbWVvdXQnLCAoKSA9PiB7IHEuZGVzdHJveSgpOyByKHsgczogMCwgYjogJ3RpbWVvdXQnIH0pOyB9KTsgcS5vbignZXJyb3InLCBlID0+IHIoeyBzOiAwLCBiOiBTdHJpbmcoZS5tZXNzYWdlKSB9KSk7IHEuZW5kKGQpOyB9KTsKY29uc3Qgc2xlZXAgPSBtcyA9PiBuZXcgUHJvbWlzZShyID0+IHNldFRpbWVvdXQociwgbXMpKTsKCmxldCBzdCA9IG51bGw7CmZvciAobGV0IGkgPSAwOyBpIDwgMTIwOyBpKyspIHsgY29uc3QgciA9IGF3YWl0IGdldCgnL19fZ2F0ZS9hcGkvc3RhdGUnKTsgaWYgKHIucyA9PT0gMjAwKSB7IHN0ID0gci5iOyBicmVhazsgfSBpZiAoaG9zdC5leGl0Q29kZSAhPT0gbnVsbCkgYnJlYWs7IGF3YWl0IHNsZWVwKDUwMCk7IH0KaWYgKCFzdCkgZmFpbCgndGhlIGFwcCBuZXZlciBhbnN3ZXJlZCBvbiA4OTM1Jyk7CmNvbnN0IGFjdCA9IGF3YWl0IHBvc3QoJy9fX2dhdGUvYXBpL2FjdGl2YXRlJywgeyBwaG9uZTogJzAxMDkwOTI2MjEzJywgY29kZTogJ0dPT0QtQ0ktMScgfSk7CmNvbnNvbGUubG9nKCdhY3RpdmF0ZTogJyArIGFjdC5iLnNsaWNlKDAsIDEyMCkpOwpsZXQgYWogPSB7fTsgdHJ5IHsgYWogPSBKU09OLnBhcnNlKGFjdC5iKTsgfSBjYXRjaCB7IH0KaWYgKCFhai5vaykgZmFpbCgnYWN0aXZhdGlvbiBmYWlsZWQgYmVmb3JlIHRoZSBzdXNwZW5zaW9uIHRlc3QnKTsKCi8vIHRoZSBwYW5lbCBkaXNhYmxlcyB0aGUgbGljZW5jZTogdGhlIG5leHQgY2hlY2staW4gbXVzdCBsb2NrIHRoZSBhcHAgYW5kIGNhcnJ5IHRoZSByZWFzb24Kc3VzcGVuZGVkID0gdHJ1ZTsKY29uc3QgcmYgPSBhd2FpdCBwb3N0KCcvX19nYXRlL2FwaS9yZWZyZXNoJywge30pOwpjb25zb2xlLmxvZygncmVmcmVzaCBhZnRlciB0aGUgcGFuZWwgZGlzYWJsZWQgdGhlIGxpY2VuY2U6ICcgKyByZi5iLnNsaWNlKDAsIDIwMCkpOwpjb25zdCBzdDIgPSBKU09OLnBhcnNlKChhd2FpdCBnZXQoJy9fX2dhdGUvYXBpL3N0YXRlJykpLmIpOwpjb25zb2xlLmxvZygnc3RhdGU6ICcgKyBzdDIuc3RhdGUgKyAnIHwgcmVhc29uOiAnICsgc3QyLnJlYXNvbik7CmNvbnNvbGUubG9nKCdjaGVjay1pbnMgYW5zd2VyZWQgYnkgdGhlIG1vY2s6ICcgKyBjaGVja2lucyk7CmlmIChzdDIuc3RhdGUgIT09ICdzdXNwZW5kZWQnKSBmYWlsKCd0aGUgYXBwIGRpZCBub3QgbG9jayBhZnRlciB0aGUgbGljZW5jZSB3YXMgZGlzYWJsZWQnKTsKaWYgKHN0Mi5yZWFzb24gIT09IFJFQVNPTikgZmFpbCgndGhlIHJlYXNvbiBvbiB0aGUgZGV2aWNlIGlzIG5vdCB0aGUgb25lIHRoZSBwYW5lbCBzZW50Jyk7CmNvbnN0IHBhZ2UgPSBhd2FpdCBnZXQoJy8nKTsKaWYgKHBhZ2UucyAhPT0gMjAwKSBmYWlsKCd0aGUgbG9jayBwYWdlIGRpZCBub3QgYW5zd2VyJyk7CmNvbnN0IGhhc1N1cHBvcnQgPSBwYWdlLmIuaW5jbHVkZXMoJ3dhLm1lLzIwMTA5MDkyNjIxMycpOwpjb25zb2xlLmxvZygnbG9jayBwYWdlIGNhcnJpZXMgdGhlIHN1cHBvcnQgY29udGFjdDogJyArIGhhc1N1cHBvcnQpOwppZiAoIWhhc1N1cHBvcnQpIGZhaWwoJ3RoZSBsb2NrIHBhZ2UgaGFzIG5vIHN1cHBvcnQgY29udGFjdCcpOwpjb25zb2xlLmxvZygnUEFTUzogYSBkaXNhYmxlZCBsaWNlbmNlIGxvY2tzIHRoZSBhcHAgYXQgdGhlIG5leHQgY2hlY2staW4gYW5kIHRoZSBwYW5lbCByZWFzb24gaXMgb24gdGhlIGRldmljZScpOwovLyBhIHNjcmVlbnNob3QgZnJvbSB0aGUgcmVhbCBXaW5kb3dzIHJlbmRlcjogdGhlIGxvY2sgc2NyZWVuIGFzIHRoZSBjdXN0b21lciBzZWVzIGl0CmNvbnN0IGVkZ2VDYW5kaWRhdGVzID0gWydDOlxcUHJvZ3JhbSBGaWxlcyAoeDg2KVxcTWljcm9zb2Z0XFxFZGdlXFxBcHBsaWNhdGlvblxcbXNlZGdlLmV4ZScsICdDOlxcUHJvZ3JhbSBGaWxlc1xcTWljcm9zb2Z0XFxFZGdlXFxBcHBsaWNhdGlvblxcbXNlZGdlLmV4ZSddOwpjb25zdCBlZGdlID0gZWRnZUNhbmRpZGF0ZXMuZmluZChwID0+IHsgdHJ5IHsgcmV0dXJuIGZzLmV4aXN0c1N5bmMocCk7IH0gY2F0Y2ggeyByZXR1cm4gZmFsc2U7IH0gfSk7CmlmIChlZGdlKSB7CiAgY29uc3Qgc2hvdCA9IHBhdGguam9pbihwcm9jZXNzLmVudi5SVU5ORVJfVEVNUCB8fCB0bXAsICdsb2NrLXNjcmVlbi5wbmcnKTsKICB0cnkgeyBmcy5ybVN5bmMoc2hvdCwgeyBmb3JjZTogdHJ1ZSB9KTsgfSBjYXRjaCB7IH0KICBzcGF3blN5bmMoZWRnZSwgWyctLWhlYWRsZXNzPW5ldycsICctLWRpc2FibGUtZ3B1JywgJy0tbm8tc2FuZGJveCcsICctLWhpZGUtc2Nyb2xsYmFycycsICctLXdpbmRvdy1zaXplPTEyMDAsOTAwJywgJy0tdmlydHVhbC10aW1lLWJ1ZGdldD0xMjAwMCcsICctLXNjcmVlbnNob3Q9JyArIHNob3QsICdodHRwOi8vMTI3LjAuMC4xOjg5MzUvJ10sIHsgdGltZW91dDogOTAwMDAgfSk7CiAgY29uc29sZS5sb2coJ2xvY2sgc2NyZWVuc2hvdDogJyArIHNob3QgKyAnIGV4aXN0cz0nICsgZnMuZXhpc3RzU3luYyhzaG90KSk7Cn0gZWxzZSB7CiAgY29uc29sZS5sb2coJ25vIEVkZ2Ugb24gdGhpcyBydW5uZXIsIG5vIHNjcmVlbnNob3QnKTsKfQpraWxsKCk7IG1vY2suY2xvc2UoKTsgcHJvY2Vzcy5leGl0KDApOwo='
+          $testPath = Join-Path $env:RUNNER_TEMP 'susp-test.mjs'
+          [IO.File]::WriteAllBytes($testPath, [Convert]::FromBase64String($b64))
+          & (Join-Path $work 'node.exe') $testPath $work
+          $code = $LASTEXITCODE
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          if ($code -ne 0) { Write-Error "the suspension lock test failed (exit $code)"; exit 1 }
+
+      - name: A corrupt config must show a message, not a dead port
+        if: always()
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'act'
+          $node = Join-Path $work 'node.exe'
+          $cfgPath = Join-Path $work 'sho.config.json'
+          $good = Join-Path $env:RUNNER_TEMP 'cfg.good.json'
+          if (-not (Test-Path $good)) { Write-Error 'the activation step did not leave a good config behind'; exit 1 }
+          $env:SHO_DATA_DIR = Join-Path $env:RUNNER_TEMP 'cfgbad'
+          $env:SHO_PORT = '8933'
+          Remove-Item -Recurse -Force $env:SHO_DATA_DIR -ErrorAction SilentlyContinue
+          function Test-BootPage([string]$marker) {
+            $p = Start-Process -FilePath $node -ArgumentList @((Join-Path $work 'host.mjs')) -WorkingDirectory $work -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'cfg.out.txt') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'cfg.err.txt')
+            $code = 0; $content = ''
+            for ($i = 0; $i -lt 40; $i++) {
+              Start-Sleep -Milliseconds 500
+              try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8933/' -UseBasicParsing -TimeoutSec 3 -SkipHttpErrorCheck; $code = $r.StatusCode; $content = $r.Content; break } catch { }
+            }
+            $alive = -not $p.HasExited
+            "marker=$marker status=$code alive=$alive"
+            if (Test-Path (Join-Path $env:RUNNER_TEMP 'cfg.out.txt')) { Get-Content (Join-Path $env:RUNNER_TEMP 'cfg.out.txt') -Tail 6 | Out-String | Write-Host }
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 1
+            if ($code -ne 500) { Write-Error "no error page for a $marker config (status $code) - the port stayed dead"; exit 1 }
+            if (-not $alive) { Write-Error "the process exited instead of serving a message for a $marker config"; exit 1 }
+            if ($content -notmatch ('data-boot-error="' + $marker + '"')) { Write-Error "the page does not name the problem ($marker): $content"; exit 1 }
+            "PASS: a $marker config shows a readable message on the port"
+          }
+          $raw = Get-Content $good -Raw
+          Set-Content -Path $cfgPath -Value $raw.Substring(0, [int]($raw.Length * 0.75)) -Encoding utf8
+          Test-BootPage 'config_json'
+          $cfg = Get-Content $good -Raw | ConvertFrom-Json
+          $cfg.signPublicKey = 'GARBAGE'
+          $cfg | ConvertTo-Json -Depth 6 | Set-Content -Path $cfgPath -Encoding utf8
+          Test-BootPage 'signPublicKey'
+          Copy-Item $good $cfgPath -Force
+          "PASS: both broken configs produced a readable page instead of a dead port"
+
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: sho-shots
-          path: C:\sho-test\shots\*
-          if-no-files-found: warn
+          name: windows-proof
+          path: |
+            ${{ runner.temp }}/windows-app.png
+            ${{ runner.temp }}/pair-info.txt
+            ${{ runner.temp }}/lock-screen.png
+
+      - name: Publish the Windows proof image
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $src = Join-Path $env:RUNNER_TEMP 'windows-app.png'
+          if (-not (Test-Path $src)) { Write-Host 'no proof image, nothing to publish'; exit 0 }
+          $repo = "${{ github.repository }}"
+          gh api "repos/$repo/git/ref/heads/ci-proof" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh api -X POST "repos/$repo/git/refs" -f ref=refs/heads/ci-proof -f sha="${{ github.sha }}" *> $null
+          }
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($src))
+          $sha = (gh api "repos/$repo/contents/latest-windows-proof.png?ref=ci-proof" --jq .sha 2>$null)
+          $body = @{ message = 'CI proof: windows'; content = $b64; branch = 'ci-proof' }
+          if ($sha) { $body.sha = $sha }
+          $body | ConvertTo-Json -Compress | Out-File -FilePath pub-win.json -Encoding utf8
+          try {
+            gh api -X PUT "repos/$repo/contents/latest-windows-proof.png" --input pub-win.json | Out-Null
+            Write-Host 'published latest-windows-proof.png'
+          } catch {
+            Write-Host "publish failed: $($_.Exception.Message)"
+          }
+
+      - name: Uninstall leaves no build folder behind
+        if: always()
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho-Offline'
+          $before = @(Get-ChildItem $root -Directory -ErrorAction SilentlyContinue)
+          "build folders before: $($before.Count)"
+          $un = Get-ChildItem $root -Recurse -Filter 'Uninstall.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $un) { Write-Error 'no Uninstall.exe found to run'; exit 1 }
+          $dir = Split-Path $un.FullName -Parent
+          "uninstalling from: $dir"
+          # (Dec 11) prove it with a process running from inside the install folder: that is exactly
+          # what held Sho\node.exe and left the folder behind on the previous run.
+          $nodeExe = Get-ChildItem $dir -Recurse -Filter 'node.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $nodeExe) { Write-Error "no node.exe under $dir"; exit 1 }
+          $hp = Start-Process -FilePath $nodeExe.FullName -ArgumentList '-e','setInterval(()=>{},60000)' -WorkingDirectory $dir -PassThru
+          Start-Sleep -Seconds 5
+          if ($hp.HasExited) { Write-Error 'the helper process exited before the uninstall'; exit 1 }
+          "a process is running from inside the install folder: pid $($hp.Id) ($($nodeExe.FullName))"
+          $p = Start-Process -FilePath $un.FullName -ArgumentList '/S' -PassThru
+          $done = $p.WaitForExit(300000)
+          "uninstaller exited: $done code $($p.ExitCode)"
+          # the uninstaller runs its copy from %TEMP% and a 234MB install takes longer than a few
+          # seconds to remove, so wait for the folder to go instead of sampling once
+          $waited = 0
+          while ((Test-Path $dir) -and ($waited -lt 150)) { Start-Sleep -Seconds 3; $waited += 3 }
+          "waited $waited s for the build folder to go"
+          if (Test-Path $dir) {
+            "left behind:"; Get-ChildItem $dir -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 10 | ForEach-Object { "  $($_.Name)" }
+            Write-Error "the build folder survived the uninstall: $dir"
+            exit 1
+          }
+          if (-not $hp.HasExited) { Write-Error "the uninstaller left the app process running (pid $($hp.Id))"; exit 1 }
+          "PASS: the uninstall stopped the process running from the install folder"
+          "PASS: the uninstall removed the build folder and the uninstaller with it"
