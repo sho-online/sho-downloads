@@ -1,6 +1,7 @@
 name: Sho Windows online install check
 # (19 Dec) The online edition is an Electron shell, not the offline host: install it, launch it,
-# screenshot the window the customer sees, and dump the page text as evidence.
+# screenshot the window the customer sees, then (when a licence serial is given) drive the window
+# over its DevTools port: read the device code, get a real code from the panel, activate, screenshot.
 on:
   workflow_dispatch:
     inputs:
@@ -10,6 +11,12 @@ on:
       expected_md5:
         description: 'Expected md5 (empty to skip)'
         default: ''
+      licence_serial:
+        description: 'Test licence serial (empty = just look at the activation screen)'
+        default: ''
+      licence_phone:
+        description: 'Phone registered on that test licence'
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -17,6 +24,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download the installer under test
         shell: pwsh
         run: |
@@ -40,11 +49,9 @@ jobs:
           if (-not $done) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Write-Error "installer did not finish"; exit 1 }
           "installer exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { Write-Error "silent install failed"; exit 1 }
-          "--- Programs ---"
-          Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | ForEach-Object { "  $($_.Name)" }
           $root = Join-Path $env:LOCALAPPDATA 'Programs\Sho Online'
           if (-not (Test-Path $root)) { Write-Error "Sho Online install dir missing"; exit 1 }
-          "--- files in $root ---"
+          "installed under: $root"
           Get-ChildItem $root -File | ForEach-Object { "  $($_.Name) $($_.Length)" }
           "SHO_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
@@ -58,7 +65,7 @@ jobs:
           $proc = Start-Process -FilePath $exe.FullName -ArgumentList '--remote-debugging-port=9333' -PassThru
           Start-Sleep -Seconds 30
           "process alive: $(-not $proc.HasExited)"
-          try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:9333/json/list' -UseBasicParsing -TimeoutSec 10; Set-Content -Path "$env:RUNNER_TEMP\cdp-targets.json" -Value $r.Content -Encoding utf8; "cdp targets: $($r.Content.Length) bytes" } catch { "cdp endpoint not open: $_" }
+          try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:9333/json/list' -UseBasicParsing -TimeoutSec 10; Set-Content -Path "$env:RUNNER_TEMP\cdp-targets.json" -Value $r.Content -Encoding utf8; "cdp targets ok" } catch { "cdp endpoint not open: $_" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
@@ -68,6 +75,18 @@ jobs:
           "screenshot saved"
           Get-Process | Where-Object { $_.ProcessName -match 'Sho' } | Select-Object ProcessName, Id, MainWindowTitle | Format-Table | Out-String | Write-Host
 
+      - name: Activate it with a real panel code
+        if: inputs.licence_serial != ''
+        shell: pwsh
+        env:
+          LIC_USER: ${{ secrets.LIC_USER }}
+          LIC_PASS: ${{ secrets.LIC_PASS }}
+          LIC_SERIAL: ${{ inputs.licence_serial }}
+          LIC_PHONE: ${{ inputs.licence_phone }}
+        run: |
+          Get-Content .github/ci/online-act.ps1 -Raw | Out-File -FilePath "$env:RUNNER_TEMP\online-act.ps1" -Encoding utf8
+          & "$env:RUNNER_TEMP\online-act.ps1"
+
       - name: Upload the evidence
         if: always()
         continue-on-error: true
@@ -76,6 +95,7 @@ jobs:
           name: sho-online-install-shots
           path: |
             ${{ runner.temp }}/window.png
+            ${{ runner.temp }}/after-activation.png
             ${{ runner.temp }}/cdp-targets.json
           if-no-files-found: warn
           retention-days: 1
