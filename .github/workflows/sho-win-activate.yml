@@ -171,6 +171,7 @@ jobs:
               $sess = New-Object Microsoft.PowerShell.Commands.WebRequestSession
               $ua = @{ 'User-Agent' = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Sho-CI' }
               Invoke-WebRequest -Uri 'https://sho-license.nada3tia-1100.workers.dev/api/admin/login' -Method POST -WebSession $sess -UseBasicParsing -TimeoutSec 30 -Headers $ua -ContentType 'application/json' -Body (@{ user = "$env:LIC_USER"; passcode = "$env:LIC_PASS" } | ConvertTo-Json -Compress) | Out-Null
+              try { $ub = Invoke-WebRequest -Uri 'https://sho-license.nada3tia-1100.workers.dev/api/admin/unbind' -Method POST -WebSession $sess -UseBasicParsing -TimeoutSec 30 -Headers $ua -ContentType 'application/json' -Body (@{ serial = "${{ inputs.act_serial }}" } | ConvertTo-Json -Compress); "unbind: $($ub.Content)" } catch { "unbind: nothing to remove" }
               $cr = Invoke-WebRequest -Uri 'https://sho-license.nada3tia-1100.workers.dev/api/admin/code' -Method POST -WebSession $sess -UseBasicParsing -TimeoutSec 30 -Headers $ua -ContentType 'application/json' -Body (@{ serial = "${{ inputs.act_serial }}"; device = $dev } | ConvertTo-Json -Compress)
               "panel code response: $($cr.Content)"
               $actCode = ($cr.Content | ConvertFrom-Json).code
