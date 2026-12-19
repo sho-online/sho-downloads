@@ -1,0 +1,308 @@
+# Temporary: install the installer built from the linking fix and prove, on real Windows, the
+# exact failure a shop hit - the linked device stayed on the pairing screen after the owner
+# approved. Test plumbing only. Deleted once the fix is published.
+name: sho-linkpair-test
+permissions:
+  contents: write
+on:
+  workflow_dispatch:
+jobs:
+  linkpair:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: the installer built from the fix
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: sho-online/sho-downloads
+        run: |
+          mkdir -p installer
+          gh release download ci-linkpair-build48 --pattern 'Sho-Offline-Setup-one-ci.exe' --dir installer
+          ls -la installer
+          md5sum installer/*.exe
+      - name: install it the way a shop does
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $p = Start-Process -FilePath installer\Sho-Offline-Setup-one-ci.exe -ArgumentList '/S' -PassThru -Wait
+          "installer exit: $($p.ExitCode)"
+          Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep -Seconds 4
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Sho Offline\Sho'
+          if (-not (Test-Path (Join-Path $app 'host.mjs'))) { Write-Error "no host.mjs at $app"; exit 1 }
+          "installed page md5: $((Get-FileHash (Join-Path $app 'app\dist\index.html') -Algorithm MD5).Hash.ToLower())"
+          "installed version: $((Get-Content (Join-Path $app 'app\dist\version.json') -Raw))"
+          "APP_DIR=$app" | Out-File -Encoding utf8 -FilePath $env:GITHUB_ENV -Append
+      - name: the harness
+        shell: bash
+        run: |
+          cat > "$APP_DIR/linkpair-host.mjs" <<'HARNESS_EOF'
+          // CI harness: bring up an installed Sho Offline app on the CI build's licence key, activate it,
+          // and stop there. The owner account is NOT created here on purpose: the test that follows must
+          // create it from the setup screen, the way a shop does on its first day.
+          import http from 'node:http';
+          import fs from 'node:fs';
+          import crypto from 'node:crypto';
+          import { spawn } from 'node:child_process';
+          import os from 'node:os';
+
+          const work = process.cwd(), dataDir = work + '/data', port = 8951;
+          fs.rmSync(dataDir, { recursive: true, force: true });
+          fs.mkdirSync(dataDir + '/home', { recursive: true });
+
+          const ciKey = JSON.parse(fs.readFileSync(work + '/licence-ci-key.json', 'utf8'));
+          const kp = { privateKey: crypto.createPrivateKey({ key: Buffer.from(ciKey.priv, 'base64'), format: 'der', type: 'pkcs8' }) };
+          const pub = ciKey.pub;
+          const cfg = JSON.parse(fs.readFileSync(work + '/cfg.good.json', 'utf8'));
+          cfg.serverUrl = 'http://127.0.0.1:8952';
+          cfg.port = port;
+          cfg.lan = true;                       // a second device on the shop network must be able to reach it
+          cfg.signPublicKey = pub;
+          fs.writeFileSync(work + '/sho.config.json', JSON.stringify(cfg, null, 2));
+
+          const b64u = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+          const sign = o => { const d = Buffer.from(JSON.stringify(o), 'utf8'); return 'v3.' + b64u(d) + '.' + b64u(crypto.sign('sha256', d, { key: kp.privateKey, dsaEncoding: 'ieee-p1363' })); };
+
+          const mock = http.createServer((rq, rs) => {
+            let b = ''; rq.on('data', c => b += c); rq.on('end', () => {
+              const send = o => { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify(o)); };
+              if (rq.url === '/api/license/activate') { let j = {}; try { j = JSON.parse(b); } catch { } return send({ ok: true, blob: sign({ v: 3, device: j.fpHash, issued: new Date().toISOString(), expires: new Date(Date.now() + 365 * 864e5).toISOString(), customer: 'CI-LINKPAIR' }) }); }
+              if (rq.url === '/api/checkin') { return send({ status: 'active', blob: sign({ v: 3, device: JSON.parse(b).device, issued: new Date().toISOString(), expires: new Date(Date.now() + 365 * 864e5).toISOString(), customer: 'CI-LINKPAIR' }) }); }
+              if (rq.url === '/') { rs.writeHead(200); rs.end('ok'); return; }
+              rs.writeHead(404); rs.end('{}');
+            });
+          });
+          await new Promise(r => mock.listen(8952, '127.0.0.1', r));
+
+          const env = { ...process.env, SHO_DATA_DIR: dataDir, SHO_PORT: String(port), HOME: dataDir + '/home', LOCALAPPDATA: dataDir + '/home/AppData/Local', SHO_FP_NO_HARDWARE: '1' };
+          const NODE_EXE = fs.existsSync(work + '/node.exe') ? (work + '/node.exe') : process.execPath;
+          const host = spawn(NODE_EXE, [work + '/host.mjs'], { cwd: work, env });
+          let log = '';
+          host.stdout.on('data', d => { log += d; process.stdout.write(d); });
+          host.stderr.on('data', d => { log += d; process.stderr.write(d); });
+
+          let cookie = '';
+          function req(path, method = 'GET', body = null) {
+            return new Promise(res => {
+              const d = body ? JSON.stringify(body) : null;
+              const q = http.request({ host: '127.0.0.1', port, path, method, timeout: 90000, headers: { 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}), ...(d ? { 'Content-Length': Buffer.byteLength(d) } : {}) } }, r => {
+                const chunks = []; const sc = r.headers['set-cookie']; if (sc) cookie = String(sc[0]).split(';')[0];
+                r.on('data', c => chunks.push(c));
+                r.on('end', () => res({ s: r.statusCode, b: Buffer.concat(chunks).toString('utf8') }));
+              });
+              q.on('timeout', () => { q.destroy(); res({ s: 0, b: 'timeout' }); });
+              q.on('error', e => res({ s: 0, b: String(e.message) }));
+              if (d) q.end(d); else q.end();
+            });
+          }
+
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+          let st = null;
+          for (let i = 0; i < 120; i++) { const r = await req('/__gate/api/state'); if (r.s === 200) { st = r.b; break; } await sleep(500); }
+          if (!st) { console.log('FAIL: the host never answered /__gate/api/state'); host.kill(); process.exit(1); }
+          console.log('gate state before activate: ' + st.slice(0, 300));
+
+          const act = await req('/__gate/api/activate', 'POST', { phone: '01090926213', code: 'GOOD-CI-1' });
+          console.log('activate: ' + act.s + ' ' + act.b.slice(0, 400));
+          let ok = false; try { ok = JSON.parse(act.b).ok === true; } catch { }
+          if (!ok) { console.log('FAIL: activation did not succeed'); host.kill(); process.exit(1); }
+
+          const lan = (Object.values(os.networkInterfaces()).flat().filter(x => x && x.family === 'IPv4' && !x.internal)[0] || {}).address || '';
+          console.log('LANIP ' + lan);
+          console.log('PORT ' + port);
+          console.log('HOSTUP ' + port);
+          await new Promise(r => setTimeout(r, 900000));
+          HARNESS_EOF
+          cat > "$GITHUB_WORKSPACE/linkpair-stress.py" <<'PY_EOF'
+          """The failure a real shop hit after the owner approved: the linked device stayed on the pairing
+          screen. It is what happens when the wait is cancelled - by the app's own retries landing on the
+          pairing screen again, or by a manual reload - and the request is forgotten.
+
+          This drives that exact path: type the code, fire the app's own retries at the main PC, reload the
+          page in the middle of the wait, then approve on the main PC and require the linked device to open
+          the app by itself.
+          """
+          import json
+          import os
+          import sys
+          import time
+
+          from playwright.sync_api import sync_playwright
+
+          PORT = os.environ.get('SHO_PORT', '8951')
+          LAN = os.environ.get('LANIP', '').strip()
+          HERE = 'http://127.0.0.1:' + PORT
+          SHOTS = os.environ.get('GITHUB_WORKSPACE', os.getcwd())
+
+          fails = []
+
+
+          def check(name, cond, detail=''):
+              print(('PASS  ' if cond else 'FAIL  ') + name + (' :: ' + str(detail)[:400] if detail else ''), flush=True)
+              if not cond:
+                  fails.append(name)
+
+
+          def shot(page, name):
+              try:
+                  page.screenshot(path=os.path.join(SHOTS, name))
+                  print('shot ' + name, flush=True)
+              except Exception as e:
+                  print('shot failed ' + name + ' ' + str(e), flush=True)
+
+
+          def api(page, path, method='GET', body=None):
+              payload = '' if body is None else json.dumps(body)
+              return page.evaluate(
+                  """async ([path, method, payload]) => {
+                      const o = { method, cache: 'no-store' };
+                      if (payload !== '') { o.headers = { 'content-type': 'application/json' }; o.body = payload; }
+                      const r = await fetch(path, o);
+                      let b = null; try { b = await r.json(); } catch (e) { }
+                      return { status: r.status, body: b };
+                  }""",
+                  [path, method, payload])
+
+
+          def main():
+              with sync_playwright() as p:
+                  try:
+                      browser = p.chromium.launch()
+                  except Exception:
+                      browser = p.chromium.launch(channel='chrome')
+
+                  ctx = browser.new_context(viewport={'width': 1360, 'height': 900})
+                  page = ctx.new_page()
+                  page.goto(HERE + '/', wait_until='domcontentloaded')
+                  page.wait_for_selector('#au-shop', timeout=90000)
+                  page.fill('#au-name', 'إسلام طارق')
+                  page.fill('#au-shop', 'محل النور')
+                  page.fill('#au-phone', '01090926213')
+                  page.fill('#au-pass', '123456')
+                  page.click('#app [data-action="do-setup"]')
+                  end = time.time() + 90
+                  while time.time() < end and page.query_selector('#au-shop') is not None:
+                      page.wait_for_timeout(700)
+                  check('the owner account is created from the screen', page.query_selector('#au-shop') is None)
+
+                  remote = browser.new_context(viewport={'width': 1360, 'height': 900})
+                  rpage = remote.new_page()
+                  rpage.goto('http://' + LAN + ':' + PORT + '/', wait_until='domcontentloaded')
+                  rpage.wait_for_selector('#pr-code', timeout=60000)
+                  code = str(((api(page, '/__gate/api/link/info').get('body') or {}).get('code')) or '')
+                  rpage.fill('#pr-code', code)
+                  rpage.click('#app [data-action="do-pair"]')
+                  rpage.wait_for_timeout(2500)
+                  check('the linked device is waiting for the owner', 'مستني موافقة' in (rpage.inner_text('body') or ''))
+
+                  # 1. the app's own retries land on the pairing screen again (this used to cancel the wait)
+                  for _ in range(3):
+                      api(rpage, '/api/bootstrap')
+                      rpage.wait_for_timeout(400)
+                  check('the wait survives the app retrying while it waits', 'مستني موافقة' in (rpage.inner_text('body') or ''))
+
+                  # 2. a manual reload in the middle of the wait (what the shop actually did)
+                  rpage.reload(wait_until='domcontentloaded')
+                  rpage.wait_for_timeout(3000)
+                  resumed = 'مستني موافقة' in (rpage.inner_text('body') or '')
+                  check('a reload resumes the same request instead of forgetting it', resumed,
+                        (rpage.inner_text('body') or '')[:200])
+                  shot(rpage, '11-resumed-after-reload.png')
+
+                  # 3. the owner approves
+                  info = api(page, '/__gate/api/link/info')
+                  pending = [d for d in ((info.get('body') or {}).get('devices') or []) if not d.get('approved')]
+                  check('the request is still one device waiting on the main PC', len(pending) == 1, json.dumps(pending)[:200])
+                  if pending:
+                      page.evaluate("""async (id) => {
+                          await fetch('/__gate/api/link/approve', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+                      }""", pending[0]['id'])
+
+                  opened = False
+                  end = time.time() + 60
+                  while time.time() < end:
+                      rpage.wait_for_timeout(700)
+                      try:
+                          if rpage.query_selector('#au-phone') or rpage.query_selector('#au-shop'):
+                              opened = True
+                              break
+                      except Exception:
+                          pass
+                  check('after approval the linked device opens the app with no further clicks', opened,
+                        (rpage.inner_text('body') or '')[:200] if not opened else '')
+                  tok = rpage.evaluate("() => { try { return localStorage.getItem('sho_link_v1') || ''; } catch (e) { return ''; } }")
+                  check('and it holds the pairing token', len(tok) > 20, 'token length ' + str(len(tok)))
+                  after = api(rpage, '/api/bootstrap')
+                  check('the main PC accepts its calls', after.get('status') in (200, 401), 'http ' + str(after.get('status')))
+                  shot(rpage, '12-linked-opened-after-reload.png')
+
+                  # 4. the link is removed on the main PC: the device must say so and ask again, not loop
+                  if pending:
+                      page.evaluate("""async (id) => {
+                          await fetch('/__gate/api/link/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) });
+                      }""", pending[0]['id'])
+                  rpage.reload(wait_until='domcontentloaded')
+                  rpage.wait_for_timeout(3000)
+                  back = rpage.query_selector('#pr-code') is not None
+                  check('a device whose link was removed goes back to the pairing screen', back,
+                        (rpage.inner_text('body') or '')[:200])
+                  tok2 = rpage.evaluate("() => { try { return localStorage.getItem('sho_link_v1') || ''; } catch (e) { return ''; } }")
+                  check('and its stale token is dropped', tok2 == '', 'token=' + repr(tok2))
+                  shot(rpage, '13-link-removed.png')
+
+                  browser.close()
+              print('RESULT ' + ('ALL PASS' if not fails else 'FAILURES: ' + ', '.join(fails)), flush=True)
+              sys.exit(0 if not fails else 1)
+
+
+          main()
+          PY_EOF
+      - name: the harness config
+        shell: bash
+        run: |
+          cat > "$APP_DIR/cfg.good.json" <<'CFG_EOF'
+          {
+            "edition": "windows-offline",
+            "serverUrl": "http://127.0.0.1:8911",
+            "port": 8899,
+            "appDir": "app",
+            "signPublicKey": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE4F9te0JGjhT6Eql0azS7W2cism1Opb5hv6JnK6LZdyrFSuXk0MMzG3xNIq0HuktvsZ8UsaAaF3MLux1X1+0oig==",
+            "appVersion": "1.0.0",
+            "lan": false,
+            "prayerLockForced": true,
+            "updateChannel": "offline",
+            "updateKeys": { "A": "MCowBQYDK2VwAyEAGHC2IIxlKzhHaK/SmGnfp5Q9XcV1CUqxWrIuAlX0Qi4=", "B": "MCowBQYDK2VwAyEAdvEKCNFbxUOFDyr/7R31NeTm4uaHcoRX6jaZgSDn3Xo=" }
+          }
+          CFG_EOF
+      - name: deps
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install chromium
+      - name: the CI licence key (secret, written next to the app)
+        shell: bash
+        env:
+          CI_KEY: ${{ secrets.SHO_CI_KEY }}
+        run: |
+          printf '%s' "$CI_KEY" > "$APP_DIR/licence-ci-key.json"
+      - name: 'the failure a shop hit - pairing with a reload in the middle, then approval'
+        shell: pwsh
+        run: |
+          $app = $env:APP_DIR
+          Copy-Item "$env:GITHUB_WORKSPACE\linkpair-stress.py" $app -Force
+          Push-Location $app
+          $env:PYTHONIOENCODING='utf-8'
+          Start-Process -FilePath (Join-Path $app 'node.exe') -ArgumentList 'linkpair-host.mjs' -RedirectStandardOutput lp.out.log -RedirectStandardError lp.err.log -NoNewWindow
+          $ok=$false
+          for ($i=0; $i -lt 180; $i++) { Start-Sleep -Seconds 2; if ((Test-Path lp.out.log) -and (Select-String -Path lp.out.log -Pattern 'HOSTUP' -Quiet)) { $ok=$true; break } }
+          Get-Content lp.out.log -Tail 12
+          if (-not $ok) { Get-Content lp.err.log -Tail 40; Pop-Location; exit 1 }
+          $lan = (Select-String -Path lp.out.log -Pattern '^LANIP (.+)$').Matches[0].Groups[1].Value.Trim()
+          "shop network address: $lan"
+          if (-not $lan) { Write-Error "the host never printed a LAN address"; Pop-Location; exit 1 }
+          $env:LANIP = $lan
+          $env:SHO_PORT = '8951'
+          python "$app\linkpair-stress.py"
+          $code = $LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { Write-Error "the pairing acceptance failed with exit $code"; exit 1 }
