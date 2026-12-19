@@ -331,7 +331,7 @@ jobs:
             "updateChannel": "offline",
             "updateKeys": { "A": "MCowBQYDK2VwAyEAGHC2IIxlKzhHaK/SmGnfp5Q9XcV1CUqxWrIuAlX0Qi4=", "B": "MCowBQYDK2VwAyEAdvEKCNFbxUOFDyr/7R31NeTm4uaHcoRX6jaZgSDn3Xo=" }
           }
-CFG_EOF
+          CFG_EOF
           cat "$APP_DIR/cfg.good.json"
       - name: deps
         run: |
