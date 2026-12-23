@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sho-online/sho-source
-          ref: 132fdb4a5e82516e2da6abe8870a9197dfa9d432
+          ref: a8fd04732f8090037f650ab296079bafd6b1f899
           ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -226,7 +226,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sho-online/sho-source
-          ref: 132fdb4a5e82516e2da6abe8870a9197dfa9d432
+          ref: a8fd04732f8090037f650ab296079bafd6b1f899
           ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
           persist-credentials: false
       - name: fetch the installers the build job just made
@@ -317,7 +317,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "offline-31.46-test-132fdb4"
+          $tag = "offline-31.48-test-a8fd047"
           $f = "installer/Sho-Offline-Setup-one.exe"
           if (-not (Test-Path $f)) { Write-Error "no installer at $f"; exit 1 }
           $md5 = (Get-FileHash $f -Algorithm MD5).Hash.ToLower()
@@ -325,7 +325,7 @@ jobs:
           "tested installer: bytes=$sz md5=$md5"
           gh release view $tag -R sho-online/sho-downloads *> $null
           if ($LASTEXITCODE -eq 0) { gh release delete $tag -R sho-online/sho-downloads --yes --cleanup-tag }
-          gh release create $tag -R sho-online/sho-downloads $f --prerelease --title "Sho offline TEST build 132fdb4" --notes "Test build of v31.46 + 8 verified fixes + fixes-4. NOT the delivery build. md5 $md5, bytes $sz"
+          gh release create $tag -R sho-online/sho-downloads $f --prerelease --title "Sho offline TEST build a8fd047 (v31.48)" --notes "Test build of v31.46 + 8 verified fixes + fixes-4. NOT the delivery build. md5 $md5, bytes $sz"
       - name: keep the tested installer
         uses: actions/upload-artifact@v4
         with:
