@@ -272,12 +272,15 @@ def main():
                 ok = find_scroll(0, ["تمام"], tries=2)
                 if ok:
                     sh(f"adb shell input tap {ok['x']} {ok['y']}"); time.sleep(4)
-            # شيت تعريفي
-            for _ in range(2):
-                st = find_scroll(0, ["ابدأ"], tries=1)
-                if not st: break
-                print("  tap ابدأ")
-                sh(f"adb shell input tap {st['x']} {st['y']}"); time.sleep(4)
+            # شيت تعريفي — ضغطة واحدة بس (التانية كانت بتقفل البوابة من زرار «ابدأ» بتاعها)
+            st = find_scroll(0, ["ابدأ"], tries=2)
+            if st:
+                print("  tap ابدأ (onboard)")
+                sh(f"adb shell input tap {st['x']} {st['y']}"); time.sleep(5)
+            print("  gateway dumps:")
+            for n in nodes(dump(0)):
+                t = n["text"].strip()
+                if t: print("   -", t[:50])
             mt, st2 = shot("step_gateway")
             print(f"  shot step_gateway.png md5={mt} size={st2}")
             print("  gateway texts:")
