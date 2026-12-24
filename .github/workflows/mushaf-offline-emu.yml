@@ -1,15 +1,15 @@
 name: mushaf-offline-emu
 
-# Reproduces the launch crash of the offline WebView APK on an Android 11
-# system image (API 30, x86_64) and captures the real stack trace.
-# It installs the APK published on the mushaf release; nothing is built here.
+# Installs the published offline WebView APK on an Android 11 emulator and
+# captures proof: logcat, dumpsys, and screenshots. Nothing is built here.
+# Every step is time-bounded so a stuck adb call can never hang the job again.
 
 on:
   workflow_dispatch:
     inputs:
       apk_url:
         description: APK to install
-        default: https://github.com/sho-online/sho-downloads/releases/download/mushaf/mushaf-v306.apk
+        default: https://github.com/sho-online/sho-downloads/releases/download/mushaf/mushaf-web-offline-v306.apk
   push:
     branches: [main]
     paths: ['.github/workflows/mushaf-offline-emu.yml']
@@ -20,60 +20,65 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
       - name: Download the APK
+        timeout-minutes: 5
         run: |
           mkdir -p dist
-          curl -sSL -o dist/app.apk "${{ github.event.inputs.apk_url || 'https://github.com/sho-online/sho-downloads/releases/download/mushaf/mushaf-web-offline.apk' }}"
+          URL="${{ github.event.inputs.apk_url || 'https://github.com/sho-online/sho-downloads/releases/download/mushaf/mushaf-web-offline-v306.apk' }}"
+          echo "url=$URL"
+          timeout 240 curl -sSL --retry 2 -o dist/app.apk "$URL"
           ls -l dist/app.apk
           md5sum dist/app.apk
+          unzip -l dist/app.apk | tail -3 || true
 
       - name: KVM
+        timeout-minutes: 2
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || echo "no /dev/kvm"
+          grep -c -E 'vmx|svm' /proc/cpuinfo || true
 
-      - name: Install and launch on Android 11
+      - name: Boot emulator, install, capture
+        timeout-minutes: 14
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86_64
           target: google_apis
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel auto
-          emulator-boot-timeout: 1200
+          emulator-boot-timeout: 480
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -accel auto
           script: |
-            adb shell getprop ro.build.version.release
-            adb shell pm list packages | grep mushaf || true
-            adb install -r dist/app.apk || adb install -r -d dist/app.apk
-            adb logcat -c
-            adb shell am start -W -n com.mushaf.reader/com.mushaf.reader.offline.OfflineActivity || true
-            sleep 20
-            echo "=== focused window:"
-            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
-            echo "=== crash buffer:"
-            adb logcat -d -b crash > crash.log || true
-            cat crash.log
-            echo "=== app log:"
-            adb logcat -d -s mushaf-off:* AndroidRuntime:E ActivityManager:E > app.log || true
-            cat app.log
-            adb exec-out screencap -p > screen.png || true
-            ls -l screen.png || true
-            echo "=== launcher icon proof:"
-            adb shell input keyevent KEYCODE_HOME || true
-            sleep 8
-            adb exec-out screencap -p > home.png || true
-            adb shell input swipe 540 1700 540 500 400 || true
-            sleep 4
-            adb exec-out screencap -p > drawer.png || true
-            adb shell input keyevent KEYCODE_BACK || true
-            sleep 2
-            adb exec-out screencap -p > home2.png || true
-            ls -l home.png drawer.png home2.png || true
+            set +e
+            echo "=== device"; timeout 60 adb devices -l
+            echo "=== android"; timeout 60 adb shell getprop ro.build.version.release
+            echo "=== boot"; for i in $(seq 1 60); do b=$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); [ "$b" = "1" ] && { echo "booted after ${i}0s"; break; }; sleep 10; done
+            echo "=== free"; timeout 30 adb shell df -h /data
+            echo "=== install"; timeout 300 adb install -r --no-streaming dist/app.apk; echo "install_exit=$?"
+            echo "=== packages"; timeout 60 adb shell pm list packages | grep -i mushaf
+            timeout 30 adb logcat -c
+            echo "=== launch"; timeout 90 adb shell am start -W -n com.mushaf.reader/com.mushaf.reader.offline.OfflineActivity; echo "start_exit=$?"
+            sleep 25
+            echo "=== focused window"; timeout 30 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"
+            echo "=== crash buffer"; timeout 60 adb logcat -d -b crash > crash.log; tail -80 crash.log
+            echo "=== app log"; timeout 60 adb logcat -d -v time -s mushaf-off:* mushaf:* AndroidRuntime:E ActivityManager:E chromium:E > app.log; tail -120 app.log
+            echo "=== dumpsys activity"; timeout 60 adb shell dumpsys activity activities > dumpsys.txt; grep -E "mResumedActivity|topResumedActivity" dumpsys.txt
+            echo "=== screenshot"; timeout 60 adb exec-out screencap -p > screen.png; ls -l screen.png
+            echo "=== home"; timeout 30 adb shell input keyevent KEYCODE_HOME; sleep 6
+            timeout 60 adb exec-out screencap -p > home.png
+            echo "=== drawer"; timeout 30 adb shell input swipe 540 1700 540 500 400; sleep 4
+            timeout 60 adb exec-out screencap -p > drawer.png
+            timeout 30 adb shell input keyevent KEYCODE_BACK; sleep 2
+            timeout 60 adb exec-out screencap -p > home2.png
+            ls -l home.png drawer.png home2.png
+            echo "=== done"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -82,22 +87,24 @@ jobs:
           path: |
             crash.log
             app.log
+            dumpsys.txt
             screen.png
             home.png
             drawer.png
             home2.png
+          if-no-files-found: warn
           retention-days: 14
 
       - name: Publish screenshots to emu-shots branch
         if: always()
+        timeout-minutes: 3
         run: |
-          set -e
           rm -rf shots && mkdir shots
-          for f in screen.png home.png drawer.png home2.png; do [ -f "$f" ] && cp "$f" shots/ || true; done
+          for f in screen.png home.png drawer.png home2.png crash.log app.log dumpsys.txt; do [ -f "$f" ] && cp "$f" shots/ || true; done
           cd shots
           git init -q -b emu-shots
           git config user.email ci@instinct.local
           git config user.name ci
           git add -A
-          git commit -qm "emu shots run ${{ github.run_id }}" || true
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" emu-shots
+          git commit -qm "emu shots run ${{ github.run_id }}" || echo "nothing to commit"
+          timeout 120 git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" emu-shots
