@@ -358,7 +358,13 @@ def main():
                 print(f"  welcome tap '{lab}'")
                 sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
         if not find_scroll(0, ["تفسير الآية"], tries=1):
-            print("  tafsir not on screen, relaunch debugshot")
+            bar = find_scroll(0, ["التفسير"], tries=2)
+            if bar:
+                print(f"  bar tap التفسير at {bar['x']},{bar['y']}")
+                sh(f"adb shell input tap {bar['x']} {bar['y']}"); time.sleep(6)
+        if not find_scroll(0, ["تفسير الآية"], tries=1):
+            print("  still no tafsir card, relaunch debugshot after force-stop")
+            sh("adb shell am force-stop " + pkg); time.sleep(2)
             print(sh(f"adb shell am start -W -n {act} -e debugshot tafsir --ei surah 1 --ei ayah 2"))
             time.sleep(20)
         print(sh("adb logcat -d -s mushaf | grep 'cards duo' | tail -5") or "  (no cards duo log)")
