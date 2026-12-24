@@ -241,6 +241,43 @@ def main():
         print("\n=== crash buffer"); print(sh("adb logcat -d -b crash | tail -20") or "(empty)")
         print("\n=== RESULT"); print("ASR RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
+    if mode == "about":
+        print("\n=== launch")
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(18)
+        for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
+            h = find_scroll(0, [lab], tries=2)
+            if h:
+                print(f"  welcome tap '{lab}'")
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
+        ensure_app()
+        for i in range(6):
+            if find_scroll(0, ["المزيد"], tries=1): break
+            sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        bar = find_scroll(0, ["المزيد"], tries=2)
+        if bar:
+            sh(f"adb shell input tap {bar['x']} {bar['y']}"); time.sleep(3)
+        ab = find_scroll(0, ["حول"], tries=6)
+        if not ab:
+            print("  ! 'حول' not found"); FAIL.append("about:not-found")
+        else:
+            print(f"  tap 'حول' at {ab['x']},{ab['y']}")
+            sh(f"adb shell input tap {ab['x']} {ab['y']}"); time.sleep(4)
+            ma, sa = shot("step_about")
+            print(f"  shot step_about.png md5={ma} size={sa}")
+            for _ in range(2):
+                sh("adb shell input swipe 160 520 160 180 250"); time.sleep(1.2)
+            mb, sb = shot("step_about2")
+            print(f"  shot step_about2.png md5={mb} size={sb}")
+            print("  about texts:")
+            for n in nodes(dump(0)):
+                t = n["text"].strip()
+                if t: print("   -", t[:70])
+        print("\n=== crash buffer")
+        print(sh("adb logcat -d -b crash | tail -10") or "(empty)")
+        print("\n=== RESULT")
+        print("ABOUT RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
+        sys.exit(0 if not FAIL else 1)
     if mode == "menu":
         print("\n=== launch")
         print(sh(f"adb shell am start -W -n {act}"))
