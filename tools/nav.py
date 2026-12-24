@@ -603,6 +603,7 @@ def main():
             sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(5)
             mm, ss = shot(nm); print(f"  shot {nm}.png md5={mm} size={ss}")
             print("   texts:", [n["text"].strip()[:36] for n in nodes(dump(0)) if n["text"].strip()][:14])
+            sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(2.5)
         print("\n=== PHASE 2: airplane mode")
         print(sh("adb shell cmd connectivity airplane-mode enable"))
         time.sleep(4)
@@ -629,6 +630,7 @@ def main():
             mm, ss = shot(nm); print(f"  shot {nm}.png md5={mm} size={ss}")
             print("   texts:", [n["text"].strip()[:36] for n in nodes(dump(0)) if n["text"].strip()][:12])
             netlog(nm)
+            sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(2.5)
         for lab, nm in [("الأذكار", "o07_adhkar"), ("التسميع", "o08_tasmi3"), ("الإعدادات", "o09_settings"), ("الرئيسية", "o10_home")]:
             ensure_app()
             h = find_scroll(0, ["المزيد"], tries=2)
@@ -641,6 +643,7 @@ def main():
             mm, ss = shot(nm); print(f"  shot {nm}.png md5={mm} size={ss}")
             print("   texts:", [n["text"].strip()[:36] for n in nodes(dump(0)) if n["text"].strip()][:12])
             netlog(nm)
+            sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(2); sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(2)
         print("\n=== full net log (offline phase)")
         print(sh("adb logcat -d -v time | grep -iE '" + NETPAT + "' | tail -40")[:3000] or "(none)")
         print(sh("adb shell cmd connectivity airplane-mode disable"))
