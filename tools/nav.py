@@ -353,6 +353,8 @@ def main():
                 print(f"  welcome tap '{lab}'")
                 sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
         # اقلب كام صفحة عشان نوصل لصفحة نص مش الغلاف
+        # بعد شاشات الترحيب نعيد طلب الصفحة (الترحيب بيرجّع الغلاف)
+        sh(f"adb shell am start -n {act} -e debugshot page --ei page 50"); time.sleep(7)
         # اروح لصفحة نص عبر الفهرس
         idx = find_scroll(0, ["فهرس"], tries=3)
         if idx:
