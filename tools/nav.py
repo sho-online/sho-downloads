@@ -345,6 +345,12 @@ def main():
     if mode == "night":
         print("\n=== launch in night theme")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
+        with open("/tmp/first.xml", "w") as fh:
+            fh.write('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>\n    <boolean name="first_run_done" value="true" />\n</map>\n')
+        sh("adb push /tmp/first.xml /data/local/tmp/first.xml")
+        sh("adb shell run-as " + pkg + " mkdir -p /data/data/" + pkg + "/shared_prefs")
+        sh("adb shell run-as " + pkg + " cp /data/local/tmp/first.xml /data/data/" + pkg + "/shared_prefs/mushaf_first.xml")
+        print(sh("adb shell run-as " + pkg + " cat /data/data/" + pkg + "/shared_prefs/mushaf_first.xml"))
         print(sh(f"adb shell am start -W -n {act} -e theme night -e debugshot page --ei page 50"))
         time.sleep(20)
         for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
