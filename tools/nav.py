@@ -295,6 +295,12 @@ def main():
                 sh(f"adb shell input tap {ts['x']} {ts['y']}"); time.sleep(6)
                 m3, s3 = shot("step_tasmi3")
                 print(f"  shot step_tasmi3.png md5={m3} size={s3}")
+                ok3 = find_scroll(0, ["تمام"], tries=2)
+                if ok3:
+                    print("  dismiss 'التسميع تجريبي' dialog")
+                    sh(f"adb shell input tap {ok3['x']} {ok3['y']}"); time.sleep(3)
+                    mc, sc = shot("step_tasmi3_clean")
+                    print(f"  shot step_tasmi3_clean.png md5={mc} size={sc}")
                 print("  tasmi3 texts:")
                 for n in nodes(dump(0)):
                     t = n["text"].strip()
