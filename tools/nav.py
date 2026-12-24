@@ -352,8 +352,22 @@ def main():
                 print(f"  welcome tap '{lab}'")
                 sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
         # اقلب كام صفحة عشان نوصل لصفحة نص مش الغلاف
-        for k in range(0):
-            sh("adb shell input swipe 160 480 160 140 220"); time.sleep(2.2)
+        # اروح لصفحة نص عبر الفهرس
+        idx = find_scroll(0, ["فهرس"], tries=3)
+        if idx:
+            print(f"  tap فهرس at {idx['x']},{idx['y']}")
+            sh(f"adb shell input tap {idx['x']} {idx['y']}"); time.sleep(4)
+            for nm in ["الكهف", "البقرة", "آل عمران"]:
+                h = find_scroll(0, [nm], tries=2)
+                if h:
+                    print(f"  tap {nm} at {h['x']},{h['y']}")
+                    sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(4)
+                    break
+            for _ in range(2):
+                x = [n for n in nodes(dump(0)) if (n.get("text") or "").strip() == "✕"]
+                if not x: break
+                sh(f"adb shell input tap {x[-1]['x']} {x[-1]['y']}"); time.sleep(2)
+        time.sleep(3)
         time.sleep(2)
         mn, sn = shot("step_night_page")
         print(f"  shot step_night_page.png md5={mn} size={sn}")
