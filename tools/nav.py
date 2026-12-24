@@ -351,7 +351,10 @@ def main():
         print(sh(f"adb shell am start -W -n {act}"))
         time.sleep(14)
         m, sz = shot("fr_00_sadaqa"); print(f"  fr_00_sadaqa size={sz}")
-        print("  tap متابعة @160,600"); sh("adb shell input tap 160 600"); time.sleep(8)
+        print("  tap متابعة @160,511"); sh("adb shell input tap 160 511"); time.sleep(8)
+        m, sz = shot("fr_01a"); print(f"  fr_01a size={sz}")
+        if sz and sz > 30000 and sz < 36000:
+            print("  (looks unchanged) tap متابعة @160,600"); sh("adb shell input tap 160 600"); time.sleep(8)
         m, sz = shot("fr_01_after_continue"); print(f"  fr_01_after_continue size={sz}")
         print("  tap download @160,268"); sh("adb shell input tap 160 268")
         for i in range(1, 10):
