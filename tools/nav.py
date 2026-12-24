@@ -343,32 +343,19 @@ def main():
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
     if mode == "tasmictest":
-        print("\n=== TASMI3 MIC TEST")
-        def dump_nodes(tag):
-            ns = nodes(dump(70))
-            print(f"  [{tag}] nodes={len(ns)}")
-            for n in ns[:25]:
-                if n["text"].strip() or n["clickable"] == "true":
-                    print(f"    '{n['text'][:34]}' @{n['x']},{n['y']} click={n['clickable']} {n['cls'].split('.')[-1]}")
-            return ns
+        print("\n=== TASMI3 MIC TEST v2: tap the mic circle, then read the status line")
         sh("adb logcat -c")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
         print(sh(f"adb shell am start -W -n {act} -e debugshot tasmi3")); time.sleep(14)
-        m, sz = shot("ts_00_open"); print(f"  ts_00_open size={sz}")
-        ns = dump_nodes("tasmi3")
-        # دوس على أي عنصر قابل للدوس في النص التحتاني (زرار المايك)
-        cand = [n for n in ns if n["clickable"] == "true" and n["y"] > 380]
-        if not cand:
-            print("  no clickable node low on screen; trying 160,560")
-            sh("adb shell input tap 160 560")
-        else:
-            cand.sort(key=lambda n: -n["y"])
-            print(f"  tap '{cand[0]['text'][:30]}' @{cand[0]['x']},{cand[0]['y']}")
-            sh(f"adb shell input tap {cand[0]['x']} {cand[0]['y']}")
-        time.sleep(10)
-        m, sz = shot("ts_01_aftertap"); print(f"  ts_01_aftertap size={sz}")
-        dump_nodes("after")
-        print(sh("adb logcat -d | grep -iE 'web permission|getUserMedia|Permission|mushaf' | tail -12"))
+        shot("ts_00_open")
+        print("  tap mic @281,513"); sh("adb shell input tap 281 513"); time.sleep(9)
+        m, sz = shot("ts_01_mic"); print(f"  ts_01_mic size={sz}")
+        ns = nodes(dump(70))
+        for n in ns:
+            t = n["text"].strip()
+            if t.startswith("مايك") or "بيسمع" in t or "مش سامع" in t or "دوس" in t:
+                print(f"    STATUS: {t}")
+        print(sh("adb logcat -d | grep -iE 'web permission|asrtiny|mic|getUserMedia' | tail -8"))
         print("\n=== RESULT")
         if FAIL:
             print("FAILED:", ", ".join(FAIL)); sys.exit(1)
