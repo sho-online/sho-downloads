@@ -300,10 +300,10 @@ def main():
         m1, s1 = shot("step_more")
         print(f"  shot step_more.png md5={m1} size={s1}")
         # ننزل لتحت المنيو ونصوّر باقي البنود (الأسماء الجديدة)
-        for _ in range(2):
+        for k in range(4):
             sh("adb shell input swipe 160 520 160 180 250"); time.sleep(1.2)
-        m1b, s1b = shot("step_more2")
-        print(f"  shot step_more2.png md5={m1b} size={s1b}")
+            mk, sk = shot("step_more%d" % (k + 2))
+            print(f"  shot step_more{k+2}.png md5={mk} size={sk}")
         path = dump(0)
         print("  menu texts (bottom):")
         for n in nodes(path):
