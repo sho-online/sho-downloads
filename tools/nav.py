@@ -342,26 +342,15 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
-    if mode == "tasmictest":
-        print("\n=== TASMI3 MIC TEST v2: tap the mic circle, then read the status line")
+    if mode == "smoke":
+        print("\n=== SMOKE: the shipping (non-debuggable) APK opens and shows the app")
         sh("adb logcat -c")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act} -e debugshot asrtest"))
-        for w in range(1, 7):
-            time.sleep(15)
-            lg = sh("adb logcat -d | grep -iE 'asr test|asr tiny' | tail -3").strip()
-            print(f"  t={w*15}s | {lg}")
-            if "transcript" in lg or "failed" in lg: break
-        shot("asr_after")
-        shot("ts_00_open")
-        print("  tap mic @281,513"); sh("adb shell input tap 281 513"); time.sleep(9)
-        m, sz = shot("ts_01_mic"); print(f"  ts_01_mic size={sz}")
-        ns = nodes(dump(70))
-        for n in ns:
-            t = n["text"].strip()
-            if t.startswith("مايك") or "بيسمع" in t or "مش سامع" in t or "دوس" in t:
-                print(f"    STATUS: {t}")
-        print(sh("adb logcat -d | grep -iE 'web permission|asrtiny|mic|getUserMedia' | tail -8"))
+        print(sh(f"adb shell am start -W -n {pkg}/.ShellActivity"))
+        time.sleep(16)
+        m, sz = shot("smoke_00_open"); print(f"  smoke_00_open size={sz}")
+        print("  focus:", focus())
+        print(sh("adb logcat -d | grep -iE 'FATAL|AndroidRuntime|mushaf' | tail -8"))
         print("\n=== RESULT")
         if FAIL:
             print("FAILED:", ", ".join(FAIL)); sys.exit(1)
