@@ -252,7 +252,24 @@ def main():
         ensure_app()
         open_from_more(11, "الرئيسية", "step11_home")
         ensure_app()
-        open_from_more(12, "مواقيت الصلاة", "step12_prayers")
+        # شاشة المواقيت: من المنيو بنص أقصر + محاولات سكرول أكتر
+        print("\n=== STEP 12: more -> مواقيت الصلاة")
+        ensure_app()
+        for _ in range(4):
+            bar = find_scroll(12, ["المزيد"], tries=1)
+            if bar:
+                sh(f"adb shell input tap {bar['x']} {bar['y']}"); time.sleep(2)
+                break
+            sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        hitp = find_scroll(12, ["مواقيت"], tries=6)
+        if not hitp:
+            print("  ! 'مواقيت' not found in the menu"); FAIL.append("step12:prayers:not-found")
+        else:
+            print(f"  tap '{hitp['text'][:40]}' at {hitp['x']},{hitp['y']}")
+            sh(f"adb shell input tap {hitp['x']} {hitp['y']}"); time.sleep(4)
+            mp, szp = shot("step12_prayers")
+            print(f"  shot step12_prayers.png md5={mp} size={szp}")
+            print(sh("adb shell logcat -d -v time -s mushaf:* | grep -i 'prayers core' | tail -3") or "(core ok)")
         print("\n=== home log")
         print(sh("adb logcat -d -v time -s mushaf:* | grep -iE 'home open|home core|home coords|prayers core' | tail -10") or "(none)")
         print("\n=== crash buffer")
