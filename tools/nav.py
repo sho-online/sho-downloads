@@ -140,10 +140,10 @@ def open_from_more(idx, label, shotname):
     print(f"  focus before: {focus()}")
     before = f"_{idx}_before"
     mb, _ = shot(before)
-    bar = find_scroll(idx, ["المزيد"], tries=1)
-    if bar:
-        sh(f"adb shell input tap {bar['x']} {bar['y']}")
-        time.sleep(2)
+    # ارجع لصفحة المصحف الأول، وبعدين افتح «المزيد» من الشريط السفلي
+    sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1)
+    sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1)
+    sh("adb shell input tap 32 617"); time.sleep(2)
     hit = find_scroll(idx, [label])
     if not hit:
         print(f"  ! '{label}' not found even after scrolling")
@@ -195,6 +195,29 @@ def main():
     open_from_more(8, "الإعدادات", "step8_settings")
     open_from_more(9, "المعلم الذكي", "step9_smart")
     open_from_more(10, "علامات الحفظ", "step10_bookmarks")
+
+    # التسميع من جوه المعلم الذكي
+    print("\n=== STEP 12: smart -> tashih")
+    sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1)
+    sh("adb shell input tap 32 617"); time.sleep(2)
+    hit = find_scroll(12, ["المعلم الذكي"])
+    if hit:
+        sh(f"adb shell input tap {hit['x']} {hit['y']}"); time.sleep(3)
+        mb, _ = shot("_12_before")
+        t = find_scroll(12, ["تسميع"])
+        if t:
+            print(f"  tap 'تسميع' at {t['x']},{t['y']}")
+            sh(f"adb shell input tap {t['x']} {t['y']}"); time.sleep(5)
+            ma, sz = shot("step12_tashih")
+            print(f"  shot step12_tashih.png md5={ma} size={sz} focus={focus()}")
+            if ma == mb:
+                print("  ! screen did not change"); FAIL.append("step12:tashih:no-change")
+            else:
+                print("  OK screen changed")
+        else:
+            print("  ! 'تسميع' not found inside smart"); FAIL.append("step12:tashih:not-found")
+    else:
+        print("  ! 'المعلم الذكي' not found"); FAIL.append("step12:smart:not-found")
 
     # التقليب: سحبة على صفحة المصحف ولازم الشاشة تتغير
     print("\n=== STEP 11: page turn")
