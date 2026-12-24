@@ -121,6 +121,48 @@ def step_fill(idx, name, field_labels, text, shotname):
         print("  OK screen changed")
     return ma
 
+
+def find_scroll(idx, labels, tries=4):
+    """يدوّر على نص في الشاشة، ولو مش موجود يسكرول لتحت ويجرّب تاني."""
+    for t in range(tries):
+        path = dump(f"{idx}_{t}")
+        ns = nodes(path)
+        for lab in labels:
+            for n in ns:
+                if lab in n["text"]:
+                    return n
+        sh("adb shell input swipe 160 520 160 160 250")
+        time.sleep(1.5)
+    return None
+
+def open_from_more(idx, label, shotname):
+    print(f"\n=== STEP {idx}: more -> {label}")
+    print(f"  focus before: {focus()}")
+    before = f"_{idx}_before"
+    mb, _ = shot(before)
+    bar = find_scroll(idx, ["المزيد"], tries=1)
+    if bar:
+        sh(f"adb shell input tap {bar['x']} {bar['y']}")
+        time.sleep(2)
+    hit = find_scroll(idx, [label])
+    if not hit:
+        print(f"  ! '{label}' not found even after scrolling")
+        FAIL.append(f"step{idx}:{label}:not-found")
+        return None
+    print(f"  tap '{hit['text'][:50]}' at {hit['x']},{hit['y']}")
+    sh(f"adb shell input tap {hit['x']} {hit['y']}")
+    time.sleep(3)
+    ma, size = shot(shotname)
+    print(f"  focus after:  {focus()}")
+    print(f"  shot {shotname}.png md5={ma} size={size}")
+    if ma == mb:
+        print("  ! screen did not change"); FAIL.append(f"step{idx}:{label}:no-change")
+    else:
+        print("  OK screen changed")
+    sh("adb shell input keyevent KEYCODE_BACK")
+    time.sleep(2)
+    return ma
+
 def main():
     print("device:", sh("adb shell wm size").strip())
     print("density:", sh("adb shell wm density").strip())
@@ -145,10 +187,26 @@ def main():
 
     step(1, "sadaqa_next",  ["متابعة"],                      "step1_sadaqa")
     step(2, "welcome_next", ["فهمت كل المميزات"],            "step2_welcome")
-    step(3, "dua_next",     ["متابعة"],                      "step3_dua")
-    step(4, "enter_mushaf", ["ادخل المصحف"],                 "step4_enter")
-    step(5, "more_menu",    ["المزيد"],                      "step5_more")
-    step(6, "sadaqa_tab",   ["صدقة"],                        "step6_sadaqa_tab")
+    step(3, "enter_mushaf", ["ادخل المصحف"],                 "step3_enter")
+    open_from_more(4, "صدقة", "step4_sadaqa_tab")
+    open_from_more(5, "الفهرس", "step5_index")
+    open_from_more(6, "فهرس الأجزاء", "step6_juz")
+    open_from_more(7, "أذكار الصباح والمساء", "step7_adhkar")
+    open_from_more(8, "الإعدادات", "step8_settings")
+    open_from_more(9, "المعلم الذكي", "step9_smart")
+    open_from_more(10, "علامات الحفظ", "step10_bookmarks")
+
+    # التقليب: سحبة على صفحة المصحف ولازم الشاشة تتغير
+    print("\n=== STEP 11: page turn")
+    m1, _ = shot("_turn_before")
+    sh("adb shell input swipe 260 400 60 400 200")
+    time.sleep(3)
+    m2, sz = shot("step11_turn")
+    print(f"  shot step11_turn.png md5={m2} size={sz}")
+    if m1 == m2:
+        print("  ! page did not turn"); FAIL.append("step11:turn:no-change")
+    else:
+        print("  OK page turned")
 
     print("\n=== crash buffer")
     print(sh("adb logcat -d -b crash | tail -40") or "(empty)")
