@@ -186,7 +186,15 @@ def asr_mode(pkg, act):
     time.sleep(18)
     print("focus:", focus())
     shot("step_asr_tashih")
+    # اقفل ديالوج «التسميع تجريبي» لو ظاهر
+    ok = find_scroll(90, ["تمام"], tries=2)
+    if ok:
+        print("  dismiss intro dialog")
+        sh(f"adb shell input tap {ok['x']} {ok['y']}"); time.sleep(2)
+    shot("step_asr_tashih_clean")
     print("\n=== ASR MODE: run the WAV self-test")
+    # لازم إعادة تشغيل التطبيق: الـintent الجديد على activity شغّالة مابيقراش الـextra
+    sh("adb shell am force-stop com.mushaf.reader"); time.sleep(2)
     print(sh(f"adb shell am start -W -n {act} -e debugshot asrtest"))
     time.sleep(75)
     print("focus:", focus())
