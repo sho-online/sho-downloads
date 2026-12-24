@@ -196,7 +196,7 @@ def asr_mode(pkg, act):
     # لازم إعادة تشغيل التطبيق: الـintent الجديد على activity شغّالة مابيقراش الـextra
     sh("adb shell am force-stop com.mushaf.reader"); time.sleep(2)
     print(sh(f"adb shell am start -W -n {act} -e debugshot asrtest"))
-    time.sleep(75)
+    time.sleep(160)
     print("focus:", focus())
     shot("step_asr_test")
     print("\n=== asr log")
