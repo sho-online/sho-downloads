@@ -342,6 +342,26 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
+    if mode == "tafsir":
+        print("\n=== tafsir cards")
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        with open("/tmp/first.xml", "w") as fh:
+            fh.write('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>\n    <boolean name="first_run_done" value="true" />\n</map>\n')
+        sh("adb push /tmp/first.xml /data/local/tmp/first.xml")
+        sh("adb shell run-as " + pkg + " mkdir -p /data/data/" + pkg + "/shared_prefs")
+        sh("adb shell run-as " + pkg + " cp /data/local/tmp/first.xml /data/data/" + pkg + "/shared_prefs/mushaf_first.xml")
+        print(sh(f"adb shell am start -W -n {act} -e debugshot tafsir --ei surah 1 --ei ayah 2"))
+        time.sleep(22)
+        mt, stt = shot("step_tafsir_cards")
+        print(f"  shot step_tafsir_cards.png md5={mt} size={stt}")
+        print("  texts:")
+        for n in nodes(dump(0)):
+            t = n["text"].strip()
+            if t: print("   -", t[:60])
+        print(sh("adb logcat -d -v time -s mushaf:* | grep -E 'cards mufradat|cards open' | tail -5"))
+        print("\n=== RESULT")
+        print("TAFSIR RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
+        sys.exit(0 if not FAIL else 1)
     if mode == "night":
         print("\n=== launch in night theme")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
