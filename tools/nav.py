@@ -343,28 +343,50 @@ def main():
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
     if mode == "shelltour":
-        print("\n=== SHELL TOUR: the web app inside the shell")
+        print("\n=== SHELL TOUR: the web app inside the shell (explicit ShellActivity)")
         sh("adb logcat -c")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act}"))
-        time.sleep(10)
+        print(sh("adb shell am start -W -n " + pkg + "/.ShellActivity"))
+        time.sleep(12)
         m, sz = shot("sh_00_sadaqa")
         print(f"  shot sh_00_sadaqa.png md5={m} size={sz}")
         print("  focus:", focus())
-        tour = [
-            (21, "sadaqa-continue", ["متابعة"], "sh_01_onboard"),
-            (22, "onboard-start", ["ابدأ"], "sh_02_reader"),
-            (23, "tab-home", ["الرئيسية"], "sh_03_home"),
-            (24, "home-tafsir", ["التفسير"], "sh_04_tafsir"),
-            (25, "tab-reader", ["المصحف"], "sh_05_reader"),
-        ]
-        for idx, nm, labels, shname in tour:
-            step(idx, nm, labels, shname)
-        print("\n=== log (shell/chromium)")
-        print(sh("adb logcat -d | grep -iE 'mushaf|chromium|AndroidRuntime|FATAL' | tail -30"))
+
+        def tap_exact(labels, name, shotname):
+            path = dump(90)
+            ns = nodes(path)
+            print(f"\n--- tap {name}: looking for {labels}")
+            pick = None
+            for lab in labels:
+                exact = [n for n in ns if n["text"].strip() == lab]
+                if exact:
+                    exact.sort(key=lambda n: 0 if n["clickable"] == "true" else 1)
+                    pick = exact[0]; break
+                part = [n for n in ns if lab in n["text"]]
+                if part:
+                    part.sort(key=lambda n: 0 if n["clickable"] == "true" else 1)
+                    pick = part[0]; break
+            if not pick:
+                vis = [n["text"].strip()[:50] for n in ns if n["text"].strip()]
+                print("  ! not found. visible:", vis[:30])
+                FAIL.append("shelltour:" + name); return None
+            print(f"  tap '{pick['text'].strip()[:50]}' @{pick['x']},{pick['y']} clickable={pick['clickable']}")
+            sh(f"adb shell input tap {pick['x']} {pick['y']}"); time.sleep(5)
+            m2, sz2 = shot(shotname)
+            print(f"  shot {shotname}.png md5={m2} size={sz2}")
+            return m2
+
+        tap_exact(["متابعة"], "sadaqa-continue", "sh_01_onboard")
+        tap_exact(["ابدأ"], "onboard-start", "sh_02_reader")
+        tap_exact(["الرئيسية"], "tab-home", "sh_03_home")
+        tap_exact(["التفسير"], "home-tafsir", "sh_04_tafsir")
+        tap_exact(["الرئيسية"], "back-home", "sh_05_home2")
+        tap_exact(["المصحف"], "tab-reader", "sh_06_reader")
+        print("\n=== log")
+        print(sh("adb logcat -d | grep -iE 'mushaf|chromium|FATAL|AndroidRuntime' | tail -25"))
         print("\n=== RESULT")
         if FAIL:
-            print("FAILED STEPS:", ", ".join(FAIL)); sys.exit(1)
+            print("FAILED:", ", ".join(FAIL)); sys.exit(1)
         print("ALL STEPS PASSED")
         return
 
