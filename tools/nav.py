@@ -241,6 +241,57 @@ def main():
         print("\n=== crash buffer"); print(sh("adb logcat -d -b crash | tail -20") or "(empty)")
         print("\n=== RESULT"); print("ASR RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
+    if mode == "menu":
+        print("\n=== launch")
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(18)
+        print("focus:", focus())
+        for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
+            h = find_scroll(0, [lab], tries=2)
+            if h:
+                print(f"  welcome tap '{lab}'")
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
+        ensure_app()
+        for i in range(6):
+            if find_scroll(0, ["المزيد"], tries=1):
+                break
+            sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        bar = find_scroll(0, ["المزيد"], tries=2)
+        if bar:
+            print(f"  tap المزيد at {bar['x']},{bar['y']}")
+            sh(f"adb shell input tap {bar['x']} {bar['y']}"); time.sleep(3)
+        m1, s1 = shot("step_more")
+        print(f"  shot step_more.png md5={m1} size={s1}")
+        path = dump(0)
+        print("  menu texts:")
+        for n in nodes(path):
+            t = n["text"].strip()
+            if t: print("   -", t[:60])
+        sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(2)
+        bar = find_scroll(0, ["المزيد"], tries=2)
+        if bar:
+            sh(f"adb shell input tap {bar['x']} {bar['y']}"); time.sleep(2)
+        sm = find_scroll(0, ["المعلم الذكي"], tries=4)
+        if sm:
+            print(f"  tap المعلم الذكي at {sm['x']},{sm['y']}")
+            sh(f"adb shell input tap {sm['x']} {sm['y']}"); time.sleep(6)
+            m2, s2 = shot("step_smart")
+            print(f"  shot step_smart.png md5={m2} size={s2}")
+            hz = find_scroll(0, ["التحفيظ"], tries=4)
+            if hz:
+                print(f"  tap التحفيظ at {hz['x']},{hz['y']}")
+                sh(f"adb shell input tap {hz['x']} {hz['y']}"); time.sleep(6)
+                m3, s3 = shot("step_hifz")
+                print(f"  shot step_hifz.png md5={m3} size={s3}")
+            else:
+                print("  ! 'التحفيظ' not found inside smart"); FAIL.append("menu:hifz:not-found")
+        else:
+            print("  ! 'المعلم الذكي' not found"); FAIL.append("menu:smart:not-found")
+        print("\n=== crash buffer")
+        print(sh("adb logcat -d -b crash | tail -12") or "(empty)")
+        print("\n=== RESULT")
+        print("MENU RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
+        sys.exit(0 if not FAIL else 1)
     if mode == "prayers":
         print("\n=== launch")
         print(sh(f"adb shell am start -W -n {act}"))
