@@ -91,6 +91,36 @@ def step(idx, name, labels, shotname, allow_same=False):
         print("  OK screen changed" if ma != mb else "  OK (same screen allowed)")
     return ma
 
+
+def step_fill(idx, name, field_labels, text, shotname):
+    print(f"\n=== STEP {idx}: {name}  (type into: {', '.join(field_labels)})")
+    print(f"  focus before: {focus()}")
+    before = f"_{name}_before"
+    mb, _ = shot(before)
+    path = dump(idx)
+    ns = nodes(path)
+    hit = None
+    for lab in field_labels:
+        for n in ns:
+            if lab in n["text"]:
+                hit = n; break
+        if hit: break
+    if not hit:
+        print("  ! field not found"); FAIL.append(f"step{idx}:{name}:field-not-found"); return None
+    print(f"  tap field '{hit['text'][:40]}' at {hit['x']},{hit['y']}")
+    sh(f"adb shell input tap {hit['x']} {hit['y']}")
+    time.sleep(2)
+    sh(f'adb shell input text "{text}"')
+    time.sleep(2)
+    ma, size = shot(shotname)
+    print(f"  focus after:  {focus()}")
+    print(f"  shot {shotname}.png md5={ma} size={size}")
+    if ma == mb:
+        print("  ! screen did not change after typing"); FAIL.append(f"step{idx}:{name}:no-change")
+    else:
+        print("  OK screen changed")
+    return ma
+
 def main():
     print("device:", sh("adb shell wm size").strip())
     print("density:", sh("adb shell wm density").strip())
@@ -118,7 +148,9 @@ def main():
     step(3, "enter_mushaf", ["ادخل المصحف"],                 "step3_enter")
     step(4, "more_menu",    ["المزيد"],                      "step4_more")
     step(5, "smart",        ["المعلم الذكي"],                "step5_smart")
-    step(6, "tashih",       ["التسميع", "تسميع"],            "step6_tashih")
+    step_fill(6, "name", ["اكتب اسمك", "اسمك"], "Test", "step6_name")
+    step(7, "name_ok", ["تمام"],                             "step7_smart_home")
+    step(8, "tashih",  ["تسميع"],                            "step8_tashih")
 
     print("\n=== crash buffer")
     print(sh("adb logcat -d -b crash | tail -40") or "(empty)")
