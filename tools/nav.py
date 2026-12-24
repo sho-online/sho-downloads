@@ -213,13 +213,23 @@ def main():
     open_from_more(10, "علامات الحفظ", "step10_bookmarks")
 
     # التسميع من جوه المعلم الذكي
-    print("\n=== STEP 12: smart -> tashih")
+    print("\n=== STEP 12: smart -> name -> tashih")
     sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1)
     sh("adb shell input tap 32 617"); time.sleep(2)
     hit = find_scroll(12, ["المعلم الذكي"])
     if hit:
         sh(f"adb shell input tap {hit['x']} {hit['y']}"); time.sleep(3)
         mb, _ = shot("_12_before")
+        # المعلم الذكي بيسأل «اسمك إيه؟» أول مرة — نكتب اسم تجربة
+        nm = find_scroll(12, ["اكتب اسمك", "اسمك"], tries=2)
+        if nm:
+            print("  type test name")
+            sh(f"adb shell input tap {nm['x']} {nm['y']}"); time.sleep(1)
+            sh('adb shell input text "Test"'); time.sleep(1)
+            ok = find_scroll(12, ["تمام"], tries=2)
+            if ok:
+                print("  tap تمام")
+                sh(f"adb shell input tap {ok['x']} {ok['y']}"); time.sleep(3)
         t = find_scroll(12, ["تسميع"])
         if t:
             print(f"  tap 'تسميع' at {t['x']},{t['y']}")
