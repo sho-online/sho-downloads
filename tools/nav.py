@@ -179,6 +179,22 @@ def open_from_more(idx, label, shotname):
     time.sleep(2)
     return ma
 
+def asr_mode(pkg, act):
+    """يفتح شاشة التسميع وبيشغّل فحص المحرك على ملف WAV — من غير مايك."""
+    print("\n=== ASR MODE: open tashih")
+    print(sh(f"adb shell am start -W -n {act} -e debugshot tasmi3"))
+    time.sleep(18)
+    print("focus:", focus())
+    shot("step_asr_tashih")
+    print("\n=== ASR MODE: run the WAV self-test")
+    print(sh(f"adb shell am start -W -n {act} -e debugshot asrtest"))
+    time.sleep(75)
+    print("focus:", focus())
+    shot("step_asr_test")
+    print("\n=== asr log")
+    print(sh("adb logcat -d -v time -s mushaf:* | grep -E 'asrtest|tasmi3' | tail -40"))
+
+
 def main():
     print("device:", sh("adb shell wm size").strip())
     print("density:", sh("adb shell wm density").strip())
@@ -192,6 +208,13 @@ def main():
     pkg = pkgs[0]
     act = sh(f"adb shell cmd package resolve-activity --brief {pkg}").strip().splitlines()[-1].strip()
     print("launch component:", act)
+    mode = sys.argv[1] if len(sys.argv) > 1 else "full"
+    print("nav mode:", mode)
+    if mode == "asr":
+        asr_mode(pkg, act)
+        print("\n=== crash buffer"); print(sh("adb logcat -d -b crash | tail -20") or "(empty)")
+        print("\n=== RESULT"); print("ASR RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
+        sys.exit(0 if not FAIL else 1)
     print("\n=== launch")
     print(sh(f"adb shell am start -W -n {act}"))
     time.sleep(20)

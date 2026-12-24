@@ -8,6 +8,9 @@ name: mushaf-offline-emu
 on:
   workflow_dispatch:
     inputs:
+      nav_mode:
+        description: full or asr
+        default: full
       apk_url:
         description: APK to install
         default: https://github.com/sho-online/sho-downloads/releases/download/v400/mushaf-core-signed.apk
@@ -70,7 +73,7 @@ jobs:
             for P in android.permission.RECORD_AUDIO android.permission.POST_NOTIFICATIONS android.permission.INTERNET; do timeout 30 adb shell pm grant com.mushaf.reader $P 2>&1 || echo "grant $P skipped"; done
             timeout 20 adb shell appops set com.mushaf.reader RECORD_AUDIO allow || true
             timeout 30 adb logcat -c
-            python3 tools/nav.py > nav.log 2>&1 || true
+            python3 tools/nav.py "${{ github.event.inputs.nav_mode || 'full' }}" > nav.log 2>&1 || true
             echo "nav_exit=$?"
             cat nav.log
             echo "=== navigation run"
