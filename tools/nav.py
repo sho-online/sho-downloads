@@ -262,8 +262,13 @@ def main():
             sh(f"adb shell input tap {bar['x']} {bar['y']}"); time.sleep(3)
         m1, s1 = shot("step_more")
         print(f"  shot step_more.png md5={m1} size={s1}")
+        # ننزل لتحت المنيو ونصوّر باقي البنود (الأسماء الجديدة)
+        for _ in range(2):
+            sh("adb shell input swipe 160 520 160 180 250"); time.sleep(1.2)
+        m1b, s1b = shot("step_more2")
+        print(f"  shot step_more2.png md5={m1b} size={s1b}")
         path = dump(0)
-        print("  menu texts:")
+        print("  menu texts (bottom):")
         for n in nodes(path):
             t = n["text"].strip()
             if t: print("   -", t[:60])
@@ -277,6 +282,14 @@ def main():
             sh(f"adb shell input tap {sm['x']} {sm['y']}"); time.sleep(6)
             m2, s2 = shot("step_smart")
             print(f"  shot step_smart.png md5={m2} size={s2}")
+            # شيت «المعلم الذكي» التعريفي: دوسة «ابدأ» الأول
+            for _ in range(2):
+                st = find_scroll(0, ["ابدأ"], tries=1)
+                if not st: break
+                print(f"  tap ابدأ at {st['x']},{st['y']}")
+                sh(f"adb shell input tap {st['x']} {st['y']}"); time.sleep(4)
+            m2b, s2b = shot("step_smart2")
+            print(f"  shot step_smart2.png md5={m2b} size={s2b}")
             hz = find_scroll(0, ["التحفيظ"], tries=4)
             if hz:
                 print(f"  tap التحفيظ at {hz['x']},{hz['y']}")
