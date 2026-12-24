@@ -342,6 +342,21 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
+    if mode == "night":
+        print("\n=== launch in night theme")
+        print(sh(f"adb shell am start -W -n {act} -e theme night"))
+        time.sleep(20)
+        for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
+            h = find_scroll(0, [lab], tries=2)
+            if h:
+                print(f"  welcome tap '{lab}'")
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
+        mn, sn = shot("step_night_page")
+        print(f"  shot step_night_page.png md5={mn} size={sn}")
+        print(sh("adb logcat -d -v time -s mushaf:* | grep -E 'page invert|theme=' | tail -8"))
+        print("\n=== RESULT")
+        print("NIGHT RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
+        sys.exit(0 if not FAIL else 1)
     if mode == "about":
         print("\n=== launch")
         print(sh(f"adb shell am start -W -n {act}"))
