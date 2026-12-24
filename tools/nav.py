@@ -650,6 +650,47 @@ def main():
         print("\n=== RESULT")
         print("OFFLINE TOUR DONE" if not FAIL else "PARTIAL: " + ", ".join(FAIL))
         sys.exit(0)
+    if mode == "athar":
+        print("\n=== launch")
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(14)
+        for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
+            h = find_scroll(0, [lab], tries=2)
+            if h:
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
+        open_from_more(11, "الرئيسية", "a1_home")
+        time.sleep(3)
+        m1, s1 = shot("a1_home"); print(f"  shot a1_home.png md5={m1} size={s1}")
+        print("  home texts:", [n["text"].strip()[:30] for n in nodes(dump(0)) if n["text"].strip()][:14])
+        h = find_scroll(0, ["أثر"], tries=3)
+        if not h:
+            print("  ! تبويب أثر مش موجود"); FAIL.append("athar-tab")
+        else:
+            print(f"  tap أثر at {h['x']},{h['y']}")
+            sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(12)
+            m2, s2 = shot("a2_athar_online"); print(f"  shot a2_athar_online.png md5={m2} size={s2}")
+            print("  athar texts:", [n["text"].strip()[:40] for n in nodes(dump(0)) if n["text"].strip()][:12])
+        print(sh("adb logcat -d -s mushaf | grep -i 'athar' | tail -4") or "  (no athar log)")
+        sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(2)
+        print("\n=== airplane mode")
+        print(sh("adb shell cmd connectivity airplane-mode enable")); time.sleep(4)
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act}")); time.sleep(14)
+        open_from_more(12, "الرئيسية", "a3_home_off")
+        time.sleep(2)
+        h = find_scroll(0, ["أثر"], tries=3)
+        if h:
+            sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(6)
+            m3, s3 = shot("a3_athar_offline"); print(f"  shot a3_athar_offline.png md5={m3} size={s3}")
+            print("  offline athar texts:", [n["text"].strip()[:40] for n in nodes(dump(0)) if n["text"].strip()][:10])
+        else:
+            print("  ! تبويب أثر مش موجود أوفلاين"); FAIL.append("athar-off")
+        print(sh("adb logcat -d -s mushaf | grep -i 'athar' | tail -4") or "  (no athar log)")
+        print(sh("adb shell cmd connectivity airplane-mode disable"))
+        print("\n=== RESULT")
+        print("ATHAR RUN DONE" if not FAIL else "PARTIAL: " + ", ".join(FAIL))
+        sys.exit(0)
     if mode == "home":
         print("\n=== launch")
         print(sh(f"adb shell am start -W -n {act}"))
