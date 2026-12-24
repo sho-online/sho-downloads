@@ -346,8 +346,13 @@ def main():
         print("\n=== TASMI3 MIC TEST v2: tap the mic circle, then read the status line")
         sh("adb logcat -c")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act} -e debugshot asrtest")); time.sleep(20)
-        print(sh("adb logcat -d | grep -iE 'asr tiny|asr bridge' | tail -4"))
+        print(sh(f"adb shell am start -W -n {act} -e debugshot asrtest"))
+        for w in range(1, 7):
+            time.sleep(15)
+            lg = sh("adb logcat -d | grep -iE 'asr test|asr tiny' | tail -3").strip()
+            print(f"  t={w*15}s | {lg}")
+            if "transcript" in lg or "failed" in lg: break
+        shot("asr_after")
         shot("ts_00_open")
         print("  tap mic @281,513"); sh("adb shell input tap 281 513"); time.sleep(9)
         m, sz = shot("ts_01_mic"); print(f"  ts_01_mic size={sz}")
