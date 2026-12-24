@@ -344,7 +344,7 @@ def main():
         sys.exit(0 if not FAIL else 1)
     if mode == "night":
         print("\n=== launch in night theme")
-        print(sh(f"adb shell am start -W -n {act} -e theme night"))
+        print(sh(f"adb shell am start -W -n {act} -e theme night -e debugshot page -e page 50"))
         time.sleep(20)
         for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
             h = find_scroll(0, [lab], tries=2)
@@ -352,7 +352,7 @@ def main():
                 print(f"  welcome tap '{lab}'")
                 sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
         # اقلب كام صفحة عشان نوصل لصفحة نص مش الغلاف
-        for k in range(4):
+        for k in range(0):
             sh("adb shell input swipe 160 480 160 140 220"); time.sleep(2.2)
         time.sleep(2)
         mn, sn = shot("step_night_page")
