@@ -342,38 +342,33 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
-    if mode == "fulltour":
-        print("\n=== FULL TOUR: download + cut/resume + offline read + offline athar + web update")
-        def prog():
-            return sh("adb logcat -d | grep -E 'dl progress|dl done' | tail -1").strip()
+    if mode == "tasmictest":
+        print("\n=== TASMI3 MIC TEST")
+        def dump_nodes(tag):
+            ns = nodes(dump(70))
+            print(f"  [{tag}] nodes={len(ns)}")
+            for n in ns[:25]:
+                if n["text"].strip() or n["clickable"] == "true":
+                    print(f"    '{n['text'][:34]}' @{n['x']},{n['y']} click={n['clickable']} {n['cls'].split('.')[-1]}")
+            return ns
         sh("adb logcat -c")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act} -e debugshot dl")); time.sleep(12)
-        shot("ft_00_dl_start")
-        print("  tap download @160,268"); sh("adb shell input tap 160 268"); time.sleep(8)
-        print("  cut network"); sh("adb shell svc wifi disable"); sh("adb shell svc data disable"); time.sleep(16)
-        m, sz = shot("ft_01_cut"); print(f"  ft_01_cut size={sz} | {prog()}")
-        print("  restore network"); sh("adb shell svc wifi enable"); sh("adb shell svc data enable"); time.sleep(8)
-        sh("adb shell input tap 160 268")
-        for i in range(1, 10):
-            time.sleep(15)
-            p = prog()
-            print(f"  t={i*15}s | {p}")
-            if "dl done" in p: break
-        m, sz = shot("ft_02_done"); print(f"  ft_02_done size={sz}")
-        print("\n  offline checks")
-        sh("adb shell svc wifi disable"); sh("adb shell svc data disable"); time.sleep(4)
-        sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act} -e debugshot reader")); time.sleep(14)
-        m, sz = shot("ft_03_offline_reader"); print(f"  ft_03_offline_reader size={sz}")
-        sh("adb shell input tap 160 600"); time.sleep(14)
-        m, sz = shot("ft_04_offline_athar"); print(f"  ft_04_offline_athar size={sz}")
-        print("  restore network + relaunch for the web update")
-        sh("adb shell svc wifi enable"); sh("adb shell svc data enable"); time.sleep(6)
-        sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act} -e debugshot home")); time.sleep(18)
-        m, sz = shot("ft_05_update_home"); print(f"  ft_05_update_home size={sz}")
-        print(sh("adb logcat -d | grep -iE 'webupdate|athar offline' | tail -6"))
+        print(sh(f"adb shell am start -W -n {act} -e debugshot tasmi3")); time.sleep(14)
+        m, sz = shot("ts_00_open"); print(f"  ts_00_open size={sz}")
+        ns = dump_nodes("tasmi3")
+        # دوس على أي عنصر قابل للدوس في النص التحتاني (زرار المايك)
+        cand = [n for n in ns if n["clickable"] == "true" and n["y"] > 380]
+        if not cand:
+            print("  no clickable node low on screen; trying 160,560")
+            sh("adb shell input tap 160 560")
+        else:
+            cand.sort(key=lambda n: -n["y"])
+            print(f"  tap '{cand[0]['text'][:30]}' @{cand[0]['x']},{cand[0]['y']}")
+            sh(f"adb shell input tap {cand[0]['x']} {cand[0]['y']}")
+        time.sleep(10)
+        m, sz = shot("ts_01_aftertap"); print(f"  ts_01_aftertap size={sz}")
+        dump_nodes("after")
+        print(sh("adb logcat -d | grep -iE 'web permission|getUserMedia|Permission|mushaf' | tail -12"))
         print("\n=== RESULT")
         if FAIL:
             print("FAILED:", ", ".join(FAIL)); sys.exit(1)
