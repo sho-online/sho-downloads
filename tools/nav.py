@@ -96,10 +96,20 @@ def main():
     print("density:", sh("adb shell wm density").strip())
     print("android:", sh("adb shell getprop ro.build.version.release").strip())
 
+    print("\n=== resolve package/activity")
+    pkgs = [l.split(":")[-1].strip() for l in sh("adb shell pm list packages").splitlines() if "mushaf" in l.lower()]
+    print("packages:", pkgs)
+    if not pkgs:
+        print("NO PACKAGE INSTALLED"); sys.exit(2)
+    pkg = pkgs[0]
+    act = sh(f"adb shell cmd package resolve-activity --brief {pkg}").strip().splitlines()[-1].strip()
+    print("launch component:", act)
     print("\n=== launch")
-    print(sh("adb shell am start -W -n com.mushaf.reader/com.mushaf.reader.offline.OfflineActivity"))
+    print(sh(f"adb shell am start -W -n {act}"))
     time.sleep(20)
     print("focus:", focus())
+    if pkg not in focus():
+        print("! app is not in front after launch"); FAIL.append("launch:not-focused")
     m0, s0 = shot("step0_launch")
     print(f"shot step0_launch.png md5={m0} size={s0}")
 
