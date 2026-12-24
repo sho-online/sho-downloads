@@ -304,7 +304,7 @@ def main():
                     # دايرة المايك: بنلاقيها بالـcontent-desc
                     micn = None
                     for n in nodes(dump(0)):
-                        if "مايك" in (n.get("text") or ""):
+                        if (n.get("text") or "").strip() == "مايك التسميع":
                             micn = n; break
                     if micn:
                         print(f"  tap mic circle at {micn['x']},{micn['y']}")
@@ -313,6 +313,26 @@ def main():
                         print(f"  shot step_tasmi3_rec.png md5={mm} size={sm}")
                     else:
                         print("  ! mic circle (content-desc) not found"); FAIL.append("tasmi3:no-mic-circle")
+                    print("  tasmi3 log:")
+                    print(sh("adb logcat -d -v time -s mushaf:* | grep -E 'tasmi3|asr' | tail -25"))
+                    pk = find_scroll(0, ["اكشف الصفحة"], tries=3)
+                    if pk:
+                        print(f"  tap اكشف الصفحة at {pk['x']},{pk['y']}")
+                        sh(f"adb shell input tap {pk['x']} {pk['y']}"); time.sleep(3)
+                        mp, sp = shot("step_peek")
+                        print(f"  shot step_peek.png md5={mp} size={sp}")
+                        xs = [n for n in nodes(dump(0)) if (n.get("text") or "").strip() == "✕"]
+                        print(f"  close buttons: {[(x['x'], x['y']) for x in xs]}")
+                        if xs:
+                            x = xs[-1]
+                            print(f"  tap ✕ at {x['x']},{x['y']}")
+                            sh(f"adb shell input tap {x['x']} {x['y']}"); time.sleep(2)
+                            mx, sx = shot("step_peek_closed")
+                            print(f"  shot step_peek_closed.png md5={mx} size={sx}")
+                            left = [n for n in nodes(dump(0)) if (n.get("text") or "").strip() == "✕"]
+                            print(f"  ✕ after close: {len(left)}")
+                    else:
+                        print("  ! 'اكشف الصفحة' not found"); FAIL.append("tasmi3:no-peek")
                 print("  tasmi3 texts:")
                 for n in nodes(dump(0)):
                     t = n["text"].strip()
