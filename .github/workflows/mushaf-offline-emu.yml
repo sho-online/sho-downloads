@@ -1,15 +1,16 @@
 name: mushaf-offline-emu
 
-# Installs the published offline WebView APK on an Android 11 emulator and
-# captures proof: logcat, dumpsys, and screenshots. Nothing is built here.
-# Every step is time-bounded so a stuck adb call can never hang the job again.
+# Installs a mushaf APK on an Android 11 emulator, then TAPS THROUGH the app:
+# start -> home -> mushaf page -> tashih -> index. Every step dumps the UI tree,
+# taps the matching node, screenshots, and fails if the screen did not change.
+# Nothing is built here.
 
 on:
   workflow_dispatch:
     inputs:
       apk_url:
         description: APK to install
-        default: https://github.com/sho-online/sho-downloads/releases/download/mushaf/mushaf-v306.apk
+        default: https://github.com/sho-online/sho-downloads/releases/download/v400/mushaf-v400.apk
   push:
     branches: [main]
     paths: ['.github/workflows/mushaf-offline-emu.yml']
@@ -20,22 +21,22 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
       - name: Download the APK
-        timeout-minutes: 5
+        timeout-minutes: 6
         run: |
           mkdir -p dist
-          URL="${{ github.event.inputs.apk_url || 'https://github.com/sho-online/sho-downloads/releases/download/mushaf/mushaf-v306.apk' }}"
+          URL="${{ github.event.inputs.apk_url || 'https://github.com/sho-online/sho-downloads/releases/download/v400/mushaf-v400.apk' }}"
           echo "url=$URL"
-          timeout 240 curl -sSL --retry 2 -o dist/app.apk "$URL"
+          timeout 300 curl -sSL --retry 2 -o dist/app.apk "$URL"
           ls -l dist/app.apk
           md5sum dist/app.apk
           SZ=$(stat -c %s dist/app.apk)
           echo "size=$SZ"
-          if [ "$SZ" -lt 50000000 ]; then echo "::error::APK download failed (only $SZ bytes) — wrong asset URL?"; head -c 200 dist/app.apk; exit 1; fi
+          if [ "$SZ" -lt 50000000 ]; then echo "::error::APK download failed (only $SZ bytes) - wrong asset URL?"; head -c 200 dist/app.apk; exit 1; fi
           unzip -l dist/app.apk | tail -3 || true
 
       - name: KVM
@@ -45,10 +46,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || echo "no /dev/kvm"
-          grep -c -E 'vmx|svm' /proc/cpuinfo || true
 
-      - name: Boot emulator, install, capture
-        timeout-minutes: 14
+      - name: Boot emulator, install, tap through
+        timeout-minutes: 22
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -62,29 +62,151 @@ jobs:
             set +e
             echo "=== device"; timeout 60 adb devices -l
             echo "=== android"; timeout 60 adb shell getprop ro.build.version.release
+            echo "=== screen"; timeout 30 adb shell wm size; timeout 30 adb shell wm density
             echo "=== boot"; for i in $(seq 1 60); do b=$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r'); [ "$b" = "1" ] && { echo "booted after ${i}0s"; break; }; sleep 10; done
-            echo "=== free"; timeout 30 adb shell df -h /data
             echo "=== install"; timeout 300 adb install -r --no-streaming dist/app.apk; echo "install_exit=$?"
             echo "=== packages"; timeout 60 adb shell pm list packages | grep -i mushaf || echo "package not listed"
             echo "=== grant permissions"
             for P in android.permission.RECORD_AUDIO android.permission.POST_NOTIFICATIONS android.permission.INTERNET; do timeout 30 adb shell pm grant com.mushaf.reader $P 2>&1 || echo "grant $P skipped"; done
             timeout 20 adb shell appops set com.mushaf.reader RECORD_AUDIO allow || true
             timeout 30 adb logcat -c
-            echo "=== launch"; timeout 90 adb shell am start -W -n com.mushaf.reader/com.mushaf.reader.offline.OfflineActivity; echo "start_exit=$?"
-            sleep 25
-            echo "=== focused window"; timeout 30 adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp"
-            echo "=== crash buffer"; timeout 60 adb logcat -d -b crash > crash.log; tail -80 crash.log
-            echo "=== app log"; timeout 60 adb logcat -d -v time -s mushaf-off:* mushaf:* AndroidRuntime:E ActivityManager:E chromium:E > app.log; tail -120 app.log
-            echo "=== dumpsys activity"; timeout 60 adb shell dumpsys activity activities > dumpsys.txt; grep -E "mResumedActivity|topResumedActivity" dumpsys.txt
-            echo "=== screenshot"; timeout 60 adb exec-out screencap -p > screen.png; ls -l screen.png
-            echo "=== focus after"; timeout 30 adb shell dumpsys window | grep -E "mCurrentFocus"
-            echo "=== home"; timeout 30 adb shell input keyevent KEYCODE_HOME; sleep 6
-            timeout 60 adb exec-out screencap -p > home.png
-            echo "=== drawer"; timeout 30 adb shell input swipe 540 1700 540 500 400; sleep 4
-            timeout 60 adb exec-out screencap -p > drawer.png
-            timeout 30 adb shell input keyevent KEYCODE_BACK; sleep 2
-            timeout 60 adb exec-out screencap -p > home2.png
-            ls -l home.png drawer.png home2.png
+            cat > /tmp/nav.py <<'PY'
+            #!/usr/bin/env python3
+            """Tap through the mushaf app on the emulator, one step at a time, and prove
+            each step moved the screen. Every step: dump the UI tree, find a node whose
+            text/content-desc matches, tap its centre, screenshot, and compare md5 with the
+            previous screenshot. A step that does not change the screen is a FAIL."""
+            import re, subprocess, sys, hashlib, time, os
+            import xml.etree.ElementTree as ET
+
+            FAIL = []
+
+            def sh(cmd, timeout=90):
+                r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+                return (r.stdout or "") + (r.stderr or "")
+
+            def md5(path):
+                h = hashlib.md5()
+                with open(path, "rb") as f:
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        h.update(chunk)
+                return h.hexdigest()
+
+            def dump(idx):
+                p = f"ui{idx}.xml"
+                sh("adb shell uiautomator dump /sdcard/ui.xml")
+                sh(f"adb pull /sdcard/ui.xml {p}")
+                return p
+
+            def nodes(path):
+                try:
+                    root = ET.parse(path).getroot()
+                except Exception as e:
+                    print(f"  ! ui dump unreadable: {e}")
+                    return []
+                out = []
+                for n in root.iter("node"):
+                    txt = ((n.get("text") or "") + " " + (n.get("content-desc") or "")).strip()
+                    m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds") or "")
+                    if not m:
+                        continue
+                    x1, y1, x2, y2 = map(int, m.groups())
+                    out.append({"text": txt, "x": (x1 + x2) // 2, "y": (y1 + y2) // 2,
+                                "cls": n.get("class") or "", "clickable": n.get("clickable")})
+                return out
+
+            def shot(name):
+                p = f"{name}.png"
+                sh(f"adb exec-out screencap -p > {p}")
+                if not os.path.exists(p):
+                    print(f"  ! screenshot {name} missing"); return None, 0
+                return md5(p), os.path.getsize(p)
+
+            def focus():
+                out = sh('adb shell dumpsys window | grep -E "mCurrentFocus"')
+                return out.strip().splitlines()[0] if out.strip() else "(none)"
+
+            def step(idx, name, labels, shotname, allow_same=False):
+                print(f"\n=== STEP {idx}: {name}  (looking for: {', '.join(labels)})")
+                print(f"  focus before: {focus()}")
+                before = f"_{name}_before"
+                mb, _ = shot(before)
+                path = dump(idx)
+                ns = nodes(path)
+                print(f"  ui nodes: {len(ns)}")
+                hit = None
+                for lab in labels:
+                    for n in ns:
+                        if lab in n["text"]:
+                            hit = n; break
+                    if hit: break
+                if not hit:
+                    print("  ! label not found. Visible texts:")
+                    seen = []
+                    for n in ns:
+                        t = n["text"].strip()
+                        if t and t not in seen:
+                            seen.append(t)
+                    for t in seen[:40]:
+                        print("    -", t)
+                    FAIL.append(f"step{idx}:{name}:label-not-found")
+                    return None
+                print(f"  tap '{hit['text'][:60]}' at {hit['x']},{hit['y']} ({hit['cls']})")
+                sh(f"adb shell input tap {hit['x']} {hit['y']}")
+                time.sleep(4)
+                ma, size = shot(shotname)
+                print(f"  focus after:  {focus()}")
+                print(f"  shot {shotname}.png md5={ma} size={size}")
+                if ma == mb and not allow_same:
+                    print("  ! screen did not change after the tap")
+                    FAIL.append(f"step{idx}:{name}:no-change")
+                else:
+                    print("  OK screen changed" if ma != mb else "  OK (same screen allowed)")
+                return ma
+
+            def main():
+                print("device:", sh("adb shell wm size").strip())
+                print("density:", sh("adb shell wm density").strip())
+                print("android:", sh("adb shell getprop ro.build.version.release").strip())
+
+                print("\n=== resolve package/activity")
+                pkgs = [l.split(":")[-1].strip() for l in sh("adb shell pm list packages").splitlines() if "mushaf" in l.lower()]
+                print("packages:", pkgs)
+                if not pkgs:
+                    print("NO PACKAGE INSTALLED"); sys.exit(2)
+                pkg = pkgs[0]
+                act = sh(f"adb shell cmd package resolve-activity --brief {pkg}").strip().splitlines()[-1].strip()
+                print("launch component:", act)
+                print("\n=== launch")
+                print(sh(f"adb shell am start -W -n {act}"))
+                time.sleep(20)
+                print("focus:", focus())
+                m0, s0 = shot("step0_launch")
+                print(f"shot step0_launch.png md5={m0} size={s0}")
+
+                step(1, "start",    ["ابدأ", "ابدء", "Start", "start"],        "step1_start")
+                step(2, "home",     ["الرئيسية", "الرئيسيه", "Home"],           "step2_home")
+                step(3, "mushaf",   ["المصحف", "مصحف", "Mushaf", "Quran"],      "step3_mushaf")
+                step(4, "tashih",   ["التسميع", "تسميع", "Recite", "Tashih"],   "step4_tashih")
+                step(5, "index",    ["الفهرس", "فهرس", "Index"],                "step5_index")
+
+                print("\n=== crash buffer")
+                print(sh("adb logcat -d -b crash | tail -40") or "(empty)")
+                print("\n=== RESULT")
+                if FAIL:
+                    print("FAILED STEPS:", ", ".join(FAIL))
+                    sys.exit(1)
+                print("ALL STEPS PASSED")
+
+            main()
+            PY
+            echo "=== navigation run"
+            timeout 900 python3 /tmp/nav.py 2>&1 | tee nav.log
+            echo "nav_exit=${PIPESTATUS[0]}"
+            echo "=== crash buffer"; timeout 60 adb logcat -d -b crash > crash.log; tail -60 crash.log
+            echo "=== app log"; timeout 60 adb logcat -d -v time -s mushaf-off:* mushaf:* AndroidRuntime:E ActivityManager:E chromium:E > app.log; tail -80 app.log
+            echo "=== dumpsys"; timeout 60 adb shell dumpsys activity activities > dumpsys.txt; grep -E "mResumedActivity|topResumedActivity" dumpsys.txt
+            ls -l *.png nav.log
             echo "=== done"
 
       - uses: actions/upload-artifact@v4
@@ -92,13 +214,12 @@ jobs:
         with:
           name: emu-run
           path: |
+            *.png
+            nav.log
+            ui*.xml
             crash.log
             app.log
             dumpsys.txt
-            screen.png
-            home.png
-            drawer.png
-            home2.png
           if-no-files-found: warn
           retention-days: 14
 
@@ -107,7 +228,7 @@ jobs:
         timeout-minutes: 3
         run: |
           rm -rf shots && mkdir shots
-          for f in screen.png home.png drawer.png home2.png crash.log app.log dumpsys.txt; do [ -f "$f" ] && cp "$f" shots/ || true; done
+          for f in *.png nav.log ui*.xml crash.log app.log dumpsys.txt; do [ -f "$f" ] && cp "$f" shots/ || true; done
           cd shots
           git init -q -b emu-shots
           git config user.email ci@instinct.local
