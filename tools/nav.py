@@ -241,6 +241,66 @@ def main():
         print("\n=== crash buffer"); print(sh("adb logcat -d -b crash | tail -20") or "(empty)")
         print("\n=== RESULT"); print("ASR RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
+    if mode == "tasmi3":
+        print("\n=== launch")
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(18)
+        for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
+            h = find_scroll(0, [lab], tries=2)
+            if h:
+                print(f"  welcome tap '{lab}'")
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
+        ensure_app()
+        for i in range(6):
+            if find_scroll(0, ["المزيد"], tries=1): break
+            sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        bar = find_scroll(0, ["المزيد"], tries=2)
+        if bar:
+            sh(f"adb shell input tap {bar['x']} {bar['y']}"); time.sleep(3)
+        sm = find_scroll(0, ["المعلم الذكي"], tries=4)
+        if not sm:
+            print("  ! 'المعلم الذكي' not found"); FAIL.append("tasmi3:smart:not-found")
+        else:
+            print(f"  tap المعلم الذكي at {sm['x']},{sm['y']}")
+            sh(f"adb shell input tap {sm['x']} {sm['y']}"); time.sleep(5)
+            # شاشة الاسم
+            nm = find_scroll(0, ["اكتب اسمك", "اسمك"], tries=2)
+            if nm:
+                print("  type name")
+                sh(f"adb shell input tap {nm['x']} {nm['y']}"); time.sleep(1)
+                sh('adb shell input text "Test"'); time.sleep(1)
+                ok = find_scroll(0, ["تمام"], tries=2)
+                if ok:
+                    sh(f"adb shell input tap {ok['x']} {ok['y']}"); time.sleep(4)
+            # شيت تعريفي
+            for _ in range(2):
+                st = find_scroll(0, ["ابدأ"], tries=1)
+                if not st: break
+                print("  tap ابدأ")
+                sh(f"adb shell input tap {st['x']} {st['y']}"); time.sleep(4)
+            mt, st2 = shot("step_gateway")
+            print(f"  shot step_gateway.png md5={mt} size={st2}")
+            print("  gateway texts:")
+            for n in nodes(dump(0)):
+                t = n["text"].strip()
+                if t: print("   -", t[:50])
+            ts = find_scroll(0, ["التسميع"], tries=4)
+            if not ts:
+                print("  ! 'التسميع' NOT inside المعلم الذكي"); FAIL.append("tasmi3:not-inside-smart")
+            else:
+                print(f"  tap التسميع at {ts['x']},{ts['y']}")
+                sh(f"adb shell input tap {ts['x']} {ts['y']}"); time.sleep(6)
+                m3, s3 = shot("step_tasmi3")
+                print(f"  shot step_tasmi3.png md5={m3} size={s3}")
+                print("  tasmi3 texts:")
+                for n in nodes(dump(0)):
+                    t = n["text"].strip()
+                    if t: print("   -", t[:50])
+        print("\n=== crash buffer")
+        print(sh("adb logcat -d -b crash | tail -10") or "(empty)")
+        print("\n=== RESULT")
+        print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
+        sys.exit(0 if not FAIL else 1)
     if mode == "about":
         print("\n=== launch")
         print(sh(f"adb shell am start -W -n {act}"))
