@@ -566,6 +566,87 @@ def main():
         print("\n=== RESULT")
         print("NIGHTHOME RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
+    if mode == "offline_tour":
+        NETPAT = "unknownhost|sockettimeout|connectexception|ioexception|unable to resolve|network|offline|http|ssl|api"
+        def netlog(tag):
+            out = sh("adb logcat -d -v time | grep -iE '" + NETPAT + "' | grep -iE 'mushaf|okhttp|android|okhttp3' | tail -6")
+            print(f"  [{tag}] net-log: " + (out.strip().replace(chr(10), " || ")[:400] if out.strip() else "(none)"))
+        print("\n=== PHASE 1: online tour")
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(14)
+        m0, s0 = shot("t00_launch")
+        print(f"  shot t00_launch.png md5={m0} size={s0}")
+        print("  launch texts:", [n["text"].strip()[:40] for n in nodes(dump(0)) if n["text"].strip()][:12])
+        for lab, nm in [("متابعة", "t01_welcome"), ("فهمت كل المميزات", "t02_features"), ("ادخل المصحف", "t03_enter")]:
+            h = find_scroll(0, [lab], tries=2)
+            if h:
+                print(f"  tap '{lab}'")
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
+                mm, ss = shot(nm); print(f"  shot {nm}.png md5={mm} size={ss}")
+        time.sleep(2)
+        mh, shh = shot("t04_after_welcome")
+        print(f"  shot t04_after_welcome.png md5={mh} size={shh}")
+        print("  after-welcome texts:", [n["text"].strip()[:40] for n in nodes(dump(0)) if n["text"].strip()][:12])
+        open_from_more(11, "الرئيسية", "t05_home")
+        time.sleep(3)
+        mt, st = shot("t05_home_full"); print(f"  shot t05_home_full.png md5={mt} size={st}")
+        print("  home texts:", [n["text"].strip()[:40] for n in nodes(dump(0)) if n["text"].strip()][:18])
+        online_tabs = [("فهرس", "t06_index"), ("بحث عن آية", "t07_search"), ("التفسير", "t08_tafsir"),
+                       ("الإعراب", "t09_irab"), ("المزيد", "t10_more")]
+        for lab, nm in online_tabs:
+            ensure_app()
+            h = find_scroll(0, [lab], tries=3)
+            if not h:
+                print(f"  ! tab '{lab}' not found"); FAIL.append("tab:" + lab); continue
+            print(f"  tap tab '{lab}'")
+            sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(5)
+            mm, ss = shot(nm); print(f"  shot {nm}.png md5={mm} size={ss}")
+            print("   texts:", [n["text"].strip()[:36] for n in nodes(dump(0)) if n["text"].strip()][:14])
+        print("\n=== PHASE 2: airplane mode")
+        print(sh("adb shell cmd connectivity airplane-mode enable"))
+        time.sleep(4)
+        print(sh("adb shell settings get global airplane_mode_on"))
+        print(sh("adb shell ping -c 1 -W 2 8.8.8.8") or "(ping failed = offline)")
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        sh("adb logcat -c")
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(16)
+        mo, so = shot("o00_launch"); print(f"  shot o00_launch.png md5={mo} size={so}")
+        print("  offline launch texts:", [n["text"].strip()[:40] for n in nodes(dump(0)) if n["text"].strip()][:12])
+        netlog("launch")
+        off_targets = [("page", "o01_reader"), ("فهرس", "o02_index"), ("بحث عن آية", "o03_search"),
+                       ("التفسير", "o04_tafsir"), ("الإعراب", "o05_irab"), ("المزيد", "o06_more")]
+        for lab, nm in off_targets:
+            ensure_app()
+            if lab == "page":
+                sh(f"adb shell am start -n {act} -e debugshot page --ei page 50"); time.sleep(6)
+            else:
+                h = find_scroll(0, [lab], tries=3)
+                if not h:
+                    print(f"  ! offline '{lab}' not found"); FAIL.append("off:" + lab); continue
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(5)
+            mm, ss = shot(nm); print(f"  shot {nm}.png md5={mm} size={ss}")
+            print("   texts:", [n["text"].strip()[:36] for n in nodes(dump(0)) if n["text"].strip()][:12])
+            netlog(nm)
+        for lab, nm in [("الأذكار", "o07_adhkar"), ("التسميع", "o08_tasmi3"), ("الإعدادات", "o09_settings"), ("الرئيسية", "o10_home")]:
+            ensure_app()
+            h = find_scroll(0, ["المزيد"], tries=2)
+            if h:
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
+            h = find_scroll(0, [lab], tries=4)
+            if not h:
+                print(f"  ! offline menu '{lab}' not found"); FAIL.append("offmenu:" + lab); continue
+            sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(6)
+            mm, ss = shot(nm); print(f"  shot {nm}.png md5={mm} size={ss}")
+            print("   texts:", [n["text"].strip()[:36] for n in nodes(dump(0)) if n["text"].strip()][:12])
+            netlog(nm)
+        print("\n=== full net log (offline phase)")
+        print(sh("adb logcat -d -v time | grep -iE '" + NETPAT + "' | tail -40")[:3000] or "(none)")
+        print(sh("adb shell cmd connectivity airplane-mode disable"))
+        print("\n=== RESULT")
+        print("OFFLINE TOUR DONE" if not FAIL else "PARTIAL: " + ", ".join(FAIL))
+        sys.exit(0)
     if mode == "home":
         print("\n=== launch")
         print(sh(f"adb shell am start -W -n {act}"))
