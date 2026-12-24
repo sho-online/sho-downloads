@@ -344,6 +344,7 @@ def main():
         sys.exit(0 if not FAIL else 1)
     if mode == "night":
         print("\n=== launch in night theme")
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
         print(sh(f"adb shell am start -W -n {act} -e theme night -e debugshot page -e page 50"))
         time.sleep(20)
         for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
