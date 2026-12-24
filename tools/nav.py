@@ -342,15 +342,31 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
-    if mode == "smoke":
-        print("\n=== SMOKE: the shipping (non-debuggable) APK opens and shows the app")
+    if mode == "firstrun":
+        print("\n=== FIRST RUN: sadaqa -> متابعة -> download screen -> 522/522 -> offline read")
+        def prog():
+            return sh("adb logcat -d | grep -E 'dl progress|dl done|dl http' | tail -2").strip()
         sh("adb logcat -c")
+        sh("adb shell pm clear " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(14)
+        m, sz = shot("fr_00_sadaqa"); print(f"  fr_00_sadaqa size={sz}")
+        print("  tap متابعة @160,600"); sh("adb shell input tap 160 600"); time.sleep(8)
+        m, sz = shot("fr_01_after_continue"); print(f"  fr_01_after_continue size={sz}")
+        print("  tap download @160,268"); sh("adb shell input tap 160 268")
+        for i in range(1, 10):
+            time.sleep(15)
+            p = prog()
+            print(f"  t={i*15}s | {p}")
+            if "dl done" in p: break
+        m, sz = shot("fr_02_done"); print(f"  fr_02_done size={sz}")
+        print("\n  offline read")
+        sh("adb shell svc wifi disable"); sh("adb shell svc data disable"); time.sleep(4)
         sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {pkg}/.ShellActivity"))
-        time.sleep(16)
-        m, sz = shot("smoke_00_open"); print(f"  smoke_00_open size={sz}")
-        print("  focus:", focus())
-        print(sh("adb logcat -d | grep -iE 'FATAL|AndroidRuntime|mushaf' | tail -8"))
+        print(sh(f"adb shell am start -W -n {act}")); time.sleep(14)
+        m, sz = shot("fr_03_offline"); print(f"  fr_03_offline size={sz}")
+        print(sh("adb logcat -d | grep -iE 'dl http|shell miss img' | tail -4"))
+        sh("adb shell svc wifi enable"); sh("adb shell svc data enable")
         print("\n=== RESULT")
         if FAIL:
             print("FAILED:", ", ".join(FAIL)); sys.exit(1)
