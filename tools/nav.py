@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Tap through the mushaf app on the emulator, one step at a time, and prove
+each step moved the screen. Every step: dump the UI tree, find a node whose
+text/content-desc matches, tap its centre, screenshot, and compare md5 with the
+previous screenshot. A step that does not change the screen is a FAIL."""
+import re, subprocess, sys, hashlib, time, os
+import xml.etree.ElementTree as ET
+
+FAIL = []
+
+def sh(cmd, timeout=90):
+    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+    return (r.stdout or "") + (r.stderr or "")
+
+def md5(path):
+    h = hashlib.md5()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+def dump(idx):
+    p = f"ui{idx}.xml"
+    sh("adb shell uiautomator dump /sdcard/ui.xml")
+    sh(f"adb pull /sdcard/ui.xml {p}")
+    return p
+
+def nodes(path):
+    try:
+        root = ET.parse(path).getroot()
+    except Exception as e:
+        print(f"  ! ui dump unreadable: {e}")
+        return []
+    out = []
+    for n in root.iter("node"):
+        txt = ((n.get("text") or "") + " " + (n.get("content-desc") or "")).strip()
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds") or "")
+        if not m:
+            continue
+        x1, y1, x2, y2 = map(int, m.groups())
+        out.append({"text": txt, "x": (x1 + x2) // 2, "y": (y1 + y2) // 2,
+                    "cls": n.get("class") or "", "clickable": n.get("clickable")})
+    return out
+
+def shot(name):
+    p = f"{name}.png"
+    sh(f"adb exec-out screencap -p > {p}")
+    if not os.path.exists(p):
+        print(f"  ! screenshot {name} missing"); return None, 0
+    return md5(p), os.path.getsize(p)
+
+def focus():
+    out = sh('adb shell dumpsys window | grep -E "mCurrentFocus"')
+    return out.strip().splitlines()[0] if out.strip() else "(none)"
+
+def step(idx, name, labels, shotname, allow_same=False):
+    print(f"\n=== STEP {idx}: {name}  (looking for: {', '.join(labels)})")
+    print(f"  focus before: {focus()}")
+    before = f"_{name}_before"
+    mb, _ = shot(before)
+    path = dump(idx)
+    ns = nodes(path)
+    print(f"  ui nodes: {len(ns)}")
+    hit = None
+    for lab in labels:
+        for n in ns:
+            if lab in n["text"]:
+                hit = n; break
+        if hit: break
+    if not hit:
+        print("  ! label not found. Visible texts:")
+        seen = []
+        for n in ns:
+            t = n["text"].strip()
+            if t and t not in seen:
+                seen.append(t)
+        for t in seen[:40]:
+            print("    -", t)
+        FAIL.append(f"step{idx}:{name}:label-not-found")
+        return None
+    print(f"  tap '{hit['text'][:60]}' at {hit['x']},{hit['y']} ({hit['cls']})")
+    sh(f"adb shell input tap {hit['x']} {hit['y']}")
+    time.sleep(4)
+    ma, size = shot(shotname)
+    print(f"  focus after:  {focus()}")
+    print(f"  shot {shotname}.png md5={ma} size={size}")
+    if ma == mb and not allow_same:
+        print("  ! screen did not change after the tap")
+        FAIL.append(f"step{idx}:{name}:no-change")
+    else:
+        print("  OK screen changed" if ma != mb else "  OK (same screen allowed)")
+    return ma
+
+def main():
+    print("device:", sh("adb shell wm size").strip())
+    print("density:", sh("adb shell wm density").strip())
+    print("android:", sh("adb shell getprop ro.build.version.release").strip())
+
+    print("\n=== launch")
+    print(sh("adb shell am start -W -n com.mushaf.reader/com.mushaf.reader.offline.OfflineActivity"))
+    time.sleep(20)
+    print("focus:", focus())
+    m0, s0 = shot("step0_launch")
+    print(f"shot step0_launch.png md5={m0} size={s0}")
+
+    step(1, "start",    ["ابدأ", "ابدء", "Start", "start"],        "step1_start")
+    step(2, "home",     ["الرئيسية", "الرئيسيه", "Home"],           "step2_home")
+    step(3, "mushaf",   ["المصحف", "مصحف", "Mushaf", "Quran"],      "step3_mushaf")
+    step(4, "tashih",   ["التسميع", "تسميع", "Recite", "Tashih"],   "step4_tashih")
+    step(5, "index",    ["الفهرس", "فهرس", "Index"],                "step5_index")
+
+    print("\n=== crash buffer")
+    print(sh("adb logcat -d -b crash | tail -40") or "(empty)")
+    print("\n=== RESULT")
+    if FAIL:
+        print("FAILED STEPS:", ", ".join(FAIL))
+        sys.exit(1)
+    print("ALL STEPS PASSED")
+
+main()
