@@ -135,17 +135,35 @@ def find_scroll(idx, labels, tries=4):
         time.sleep(1.5)
     return None
 
+def ensure_app():
+    """يضمن إن التطبيق في المقدمة — لو خرج بنديله am start تاني."""
+    f = focus()
+    if "com.mushaf.reader" in f:
+        return
+    comp = sh("adb shell cmd package resolve-activity --brief com.mushaf.reader").strip().splitlines()[-1].strip()
+    print(f"  relaunch: {comp}")
+    sh(f"adb shell am start -n {comp}")
+    time.sleep(8)
+    print(f"  focus now: {focus()}")
+
+
 def open_from_more(idx, label, shotname):
     print(f"\n=== STEP {idx}: more -> {label}")
+    ensure_app()
     print(f"  focus before: {focus()}")
     before = f"_{idx}_before"
     mb, _ = shot(before)
     # ارجع لصفحة المصحف الأول (مع تأكيد الخروج لو ظهر ديالوج)، وبعدين افتح «المزيد»
     for _ in range(3):
-        ex = find_scroll(idx, ["اخرج"], tries=1)
+        ex = find_scroll(idx, ["أيوة اخرج", "اخرج"], tries=1)
         if ex:
-            print(f"  confirm exit dialog -> tap '{ex['text'][:30]}'")
-            sh(f"adb shell input tap {ex['x']} {ex['y']}"); time.sleep(2)
+            no = find_scroll(idx, ["لأ", "لا"], tries=1)
+            if no:
+                print(f"  exit dialog -> cancel '{no['text'][:20]}'")
+                sh(f"adb shell input tap {no['x']} {no['y']}"); time.sleep(2)
+            else:
+                print("  exit dialog -> BACK")
+                sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
             continue
         bar = find_scroll(idx, ["المزيد"], tries=1)
         if bar:
@@ -222,6 +240,23 @@ def main():
         asr_mode(pkg, act)
         print("\n=== crash buffer"); print(sh("adb logcat -d -b crash | tail -20") or "(empty)")
         print("\n=== RESULT"); print("ASR RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
+        sys.exit(0 if not FAIL else 1)
+    if mode == "home":
+        print("\n=== launch")
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(20)
+        print("focus:", focus())
+        step(1, "sadaqa_next", ["متابعة"], "step1_sadaqa")
+        step(2, "welcome_next", ["فهمت كل المميزات"], "step2_welcome")
+        step(3, "enter_mushaf", ["ادخل المصحف"], "step3_enter")
+        ensure_app()
+        open_from_more(11, "الرئيسية", "step11_home")
+        print("\n=== home log")
+        print(sh("adb logcat -d -v time -s mushaf:* | grep -i 'home open' | tail -5") or "(none)")
+        print("\n=== crash buffer")
+        print(sh("adb logcat -d -b crash | tail -20") or "(empty)")
+        print("\n=== RESULT")
+        print("HOME RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
     print("\n=== launch")
     print(sh(f"adb shell am start -W -n {act}"))
