@@ -113,11 +113,12 @@ def main():
     m0, s0 = shot("step0_launch")
     print(f"shot step0_launch.png md5={m0} size={s0}")
 
-    step(1, "start",    ["ابدأ", "ابدء", "Start", "start"],        "step1_start")
-    step(2, "home",     ["الرئيسية", "الرئيسيه", "Home"],           "step2_home")
-    step(3, "mushaf",   ["المصحف", "مصحف", "Mushaf", "Quran"],      "step3_mushaf")
-    step(4, "tashih",   ["التسميع", "تسميع", "Recite", "Tashih"],   "step4_tashih")
-    step(5, "index",    ["الفهرس", "فهرس", "Index"],                "step5_index")
+    step(1, "welcome_next", ["فهمت كل المميزات"],           "step1_welcome")
+    step(2, "dua_next",     ["متابعة"],                      "step2_dua")
+    step(3, "enter_mushaf", ["ادخل المصحف"],                 "step3_enter")
+    step(4, "more_menu",    ["المزيد"],                      "step4_more")
+    step(5, "smart",        ["المعلم الذكي"],                "step5_smart")
+    step(6, "tashih",       ["التسميع", "تسميع"],            "step6_tashih")
 
     print("\n=== crash buffer")
     print(sh("adb logcat -d -b crash | tail -40") or "(empty)")
