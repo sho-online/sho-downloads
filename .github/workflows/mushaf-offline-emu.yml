@@ -201,8 +201,9 @@ jobs:
             main()
             PY
             echo "=== navigation run"
-            timeout 900 python3 /tmp/nav.py 2>&1 | tee nav.log
-            echo "nav_exit=${PIPESTATUS[0]}"
+            timeout 900 python3 /tmp/nav.py > nav.log 2>&1
+            echo "nav_exit=$?"
+            cat nav.log
             echo "=== crash buffer"; timeout 60 adb logcat -d -b crash > crash.log; tail -60 crash.log
             echo "=== app log"; timeout 60 adb logcat -d -v time -s mushaf-off:* mushaf:* AndroidRuntime:E ActivityManager:E chromium:E > app.log; tail -80 app.log
             echo "=== dumpsys"; timeout 60 adb shell dumpsys activity activities > dumpsys.txt; grep -E "mResumedActivity|topResumedActivity" dumpsys.txt
@@ -225,6 +226,7 @@ jobs:
 
       - name: Publish screenshots to emu-shots branch
         if: always()
+        continue-on-error: true
         timeout-minutes: 3
         run: |
           rm -rf shots && mkdir shots
