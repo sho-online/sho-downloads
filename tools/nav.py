@@ -278,11 +278,20 @@ def main():
 
     # التقليب: نرجع لصفحة المصحف الأول ونتأكد إننا عليها، وبعدين نسحب ونقارن
     print("\n=== STEP 13: page turn (inside the mushaf page)")
-    sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1)
-    sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(2)
-    path = dump("13_on_page")
-    ns = nodes(path)
-    on_page = any("المزيد" in n["text"] for n in ns) and any("فهرس" in n["text"] for n in ns)
+    # نقفل شيت «المعلم الذكي» الأول لو ظاهر، وبعدين نرجع لحد صفحة المصحف
+    for _ in range(3):
+        st = find_scroll(6, ["ابدأ"], tries=1)
+        if not st: break
+        print("  tap ابدأ (close smart intro)")
+        sh(f"adb shell input tap {st['x']} {st['y']}"); time.sleep(2)
+    on_page = False
+    for i in range(5):
+        sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        path = dump(f"13_on_page_{i}")
+        ns = nodes(path)
+        on_page = any("المزيد" in n["text"] for n in ns) and any("فهرس" in n["text"] for n in ns)
+        print(f"  back {i+1}: on mushaf page (bar visible) = {on_page}")
+        if on_page: break
     print("  on mushaf page (bar visible):", on_page)
     if not on_page:
         print("  ! not on the mushaf page, skipping the turn test"); FAIL.append("step13:not-on-page")
