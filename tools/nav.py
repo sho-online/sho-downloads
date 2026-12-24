@@ -241,6 +241,44 @@ def main():
         print("\n=== crash buffer"); print(sh("adb logcat -d -b crash | tail -20") or "(empty)")
         print("\n=== RESULT"); print("ASR RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
+    if mode == "prayers":
+        print("\n=== launch")
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(18)
+        print("focus:", focus())
+        # اقفل أي شاشة ترحيب لو ظاهرة (من غير ما نعدّها فشل)
+        for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
+            h = find_scroll(0, [lab], tries=2)
+            if h:
+                print(f"  welcome tap '{lab}'")
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
+        ensure_app()
+        # ارجع لحد صفحة المصحف (شريط المزيد ظاهر)
+        onp = False
+        for i in range(6):
+            bar = find_scroll(0, ["المزيد"], tries=1)
+            if bar:
+                onp = True; break
+            sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        print("  on mushaf page:", onp)
+        bar = find_scroll(0, ["المزيد"], tries=2)
+        if bar:
+            sh(f"adb shell input tap {bar['x']} {bar['y']}"); time.sleep(2)
+        hitp = find_scroll(0, ["مواقيت"], tries=6)
+        if not hitp:
+            print("  ! 'مواقيت' not found"); FAIL.append("prayers:not-found")
+        else:
+            print(f"  tap '{hitp['text'][:40]}' at {hitp['x']},{hitp['y']}")
+            sh(f"adb shell input tap {hitp['x']} {hitp['y']}"); time.sleep(5)
+            mp, szp = shot("step_prayers")
+            print(f"  shot step_prayers.png md5={mp} size={szp}")
+        print("\n=== prayers log")
+        print(sh("adb logcat -d -v time -s mushaf:* | grep -iE 'prayers core|prayers' | tail -8") or "(none)")
+        print("\n=== crash buffer")
+        print(sh("adb logcat -d -b crash | tail -12") or "(empty)")
+        print("\n=== RESULT")
+        print("PRAYERS RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
+        sys.exit(0 if not FAIL else 1)
     if mode == "home":
         print("\n=== launch")
         print(sh(f"adb shell am start -W -n {act}"))
