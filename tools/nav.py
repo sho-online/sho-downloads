@@ -342,20 +342,35 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
-    if mode == "shellshot":
-        print("\n=== SHELL SHOTS: three screens inside the shell, straight to the route")
-        for route in ["dl", "home", "reader", "tafsir", "athar"]:
-            sh("adb shell am force-stop " + pkg); time.sleep(2)
-            print(sh(f"adb shell am start -W -n {act} -e debugshot {route}"))
-            time.sleep(11)
-            m, sz = shot("sh_" + route)
-            print(f"  shot sh_{route}.png md5={m} size={sz}")
-            ns = nodes(dump(70))
-            vis = [n["text"].strip()[:40] for n in ns if n["text"].strip()]
-            print(f"  focus: {focus()}")
-            print(f"  nodes={len(ns)} texts={vis[:14]}")
-        print("\n=== viewport log")
-        print(sh("adb logcat -d | grep -i 'shell viewport' | tail -3"))
+    if mode == "dlrun":
+        print("\n=== DL RUN: download all pages, then read offline")
+        sh("adb logcat -c")
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot dl"))
+        time.sleep(10)
+        m, sz = shot("dl_00"); print(f"  dl_00 size={sz}")
+        ns = nodes(dump(80))
+        pick = [n for n in ns if "نزّل المصحف" in n["text"] or "نزّل" in n["text"]]
+        if not pick:
+            print("  ! download button not found. visible:", [n["text"][:40] for n in ns if n["text"].strip()][:20])
+            FAIL.append("dlrun:no-button")
+        else:
+            print(f"  tap '{pick[0]['text'][:40]}' @{pick[0]['x']},{pick[0]['y']}")
+            sh(f"adb shell input tap {pick[0]['x']} {pick[0]['y']}")
+            for i in range(1, 15):
+                time.sleep(20)
+                mm, ss = shot("dl_%02d" % i)
+                prog = sh("adb logcat -d | grep -E 'dl progress|dl done' | tail -2").strip()
+                print(f"  t={i*20}s shot={ss} | {prog}")
+                if "dl done" in prog: break
+        print("\n=== offline test")
+        sh("adb shell svc wifi disable"); sh("adb shell svc data disable"); time.sleep(3)
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot reader")); time.sleep(14)
+        m2, s2 = shot("off_reader"); print(f"  off_reader size={s2}")
+        print(sh("adb shell am start -W -n " + pkg + "/.AtharActivity")); time.sleep(12)
+        m3, s3 = shot("off_athar"); print(f"  off_athar size={s3}")
+        sh("adb shell svc wifi enable"); sh("adb shell svc data enable")
         print("\n=== RESULT")
         if FAIL:
             print("FAILED:", ", ".join(FAIL)); sys.exit(1)
