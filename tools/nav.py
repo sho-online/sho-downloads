@@ -169,7 +169,13 @@ def open_from_more(idx, label, shotname):
         print("  ! screen did not change"); FAIL.append(f"step{idx}:{label}:no-change")
     else:
         print("  OK screen changed")
-    sh("adb shell input keyevent KEYCODE_BACK")
+    # اقفل الشاشة بزر ✕ لو موجود، وإلا BACK
+    close = find_scroll(idx, ["✕"], tries=1)
+    if close:
+        print("  close with ✕")
+        sh(f"adb shell input tap {close['x']} {close['y']}")
+    else:
+        sh("adb shell input keyevent KEYCODE_BACK")
     time.sleep(2)
     return ma
 
