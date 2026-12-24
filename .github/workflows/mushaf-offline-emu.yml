@@ -10,7 +10,7 @@ on:
     inputs:
       apk_url:
         description: APK to install
-        default: https://github.com/sho-online/sho-downloads/releases/download/v400/mushaf-v400.apk
+        default: https://github.com/sho-online/sho-downloads/releases/download/v400/mushaf-core-signed.apk
   push:
     branches: [main]
     paths: ['.github/workflows/mushaf-offline-emu.yml']
@@ -29,7 +29,7 @@ jobs:
         timeout-minutes: 6
         run: |
           mkdir -p dist
-          URL="${{ github.event.inputs.apk_url || 'https://github.com/sho-online/sho-downloads/releases/download/v400/mushaf-v400.apk' }}"
+          URL="${{ github.event.inputs.apk_url || 'https://github.com/sho-online/sho-downloads/releases/download/v400/mushaf-core-signed.apk' }}"
           echo "url=$URL"
           timeout 300 curl -sSL --retry 2 -o dist/app.apk "$URL"
           ls -l dist/app.apk
