@@ -342,57 +342,18 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
-    if mode == "shelltour":
-        print("\n=== SHELL TOUR: the web app inside the shell (ShellActivity is the launcher)")
-        sh("adb logcat -c")
-        sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act}"))
-        time.sleep(8)
-
-        def wait_nodes(tries=8):
-            for t in range(tries):
-                ns = nodes(dump(80 + t))
-                if ns:
-                    return ns
-                print(f"  ... a11y tree empty, retry {t+1}/{tries}")
-                time.sleep(3)
-            return []
-
-        def tap_exact(labels, name, shotname, optional=False):
-            ns = wait_nodes()
-            print(f"\n--- tap {name}: looking for {labels}  (nodes={len(ns)})")
-            pick = None
-            for lab in labels:
-                exact = [n for n in ns if n["text"].strip() == lab]
-                if exact:
-                    exact.sort(key=lambda n: 0 if n["clickable"] == "true" else 1)
-                    pick = exact[0]; break
-                part = [n for n in ns if lab in n["text"]]
-                if part:
-                    part.sort(key=lambda n: 0 if n["clickable"] == "true" else 1)
-                    pick = part[0]; break
-            if not pick:
-                vis = [n["text"].strip()[:50] for n in ns if n["text"].strip()]
-                print("  ! not found. visible:", vis[:30])
-                if optional: return None
-                FAIL.append("shelltour:" + name); return None
-            print(f"  tap '{pick['text'].strip()[:50]}' @{pick['x']},{pick['y']} clickable={pick['clickable']}")
-            sh(f"adb shell input tap {pick['x']} {pick['y']}"); time.sleep(5)
-            m2, sz2 = shot(shotname)
-            print(f"  shot {shotname}.png md5={m2} size={sz2}")
-            return m2
-
-        m, sz = shot("sh_00_sadaqa")
-        print(f"  shot sh_00_sadaqa.png md5={m} size={sz}")
-        print("  focus:", focus())
-        tap_exact(["تمام"], "offline-banner-ok", "sh_00b_banner", optional=True)
-        tap_exact(["متابعة"], "sadaqa-continue", "sh_01_onboard")
-        tap_exact(["تمام"], "offline-banner-ok2", "sh_01b", optional=True)
-        tap_exact(["ابدأ"], "onboard-start", "sh_02_reader")
-        tap_exact(["الرئيسية"], "tab-home", "sh_03_home")
-        tap_exact(["التفسير"], "home-tafsir", "sh_04_tafsir")
-        tap_exact(["الرئيسية"], "back-home", "sh_05_home2")
-        tap_exact(["المصحف"], "tab-reader", "sh_06_reader")
+    if mode == "shellshot":
+        print("\n=== SHELL SHOTS: three screens inside the shell, straight to the route")
+        for route in ["home", "reader", "tafsir"]:
+            sh("adb shell am force-stop " + pkg); time.sleep(2)
+            print(sh(f"adb shell am start -W -n {act} -e debugshot {route}"))
+            time.sleep(11)
+            m, sz = shot("sh_" + route)
+            print(f"  shot sh_{route}.png md5={m} size={sz}")
+            ns = nodes(dump(70))
+            vis = [n["text"].strip()[:40] for n in ns if n["text"].strip()]
+            print(f"  focus: {focus()}")
+            print(f"  nodes={len(ns)} texts={vis[:14]}")
         print("\n=== viewport log")
         print(sh("adb logcat -d | grep -i 'shell viewport' | tail -3"))
         print("\n=== RESULT")
