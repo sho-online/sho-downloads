@@ -66,6 +66,9 @@ jobs:
             echo "=== free"; timeout 30 adb shell df -h /data
             echo "=== install"; timeout 300 adb install -r --no-streaming dist/app.apk; echo "install_exit=$?"
             echo "=== packages"; timeout 60 adb shell pm list packages | grep -i mushaf || echo "package not listed"
+            echo "=== grant permissions"
+            for P in android.permission.RECORD_AUDIO android.permission.POST_NOTIFICATIONS android.permission.INTERNET; do timeout 30 adb shell pm grant com.mushaf.reader $P 2>&1 || echo "grant $P skipped"; done
+            timeout 20 adb shell appops set com.mushaf.reader RECORD_AUDIO allow || true
             timeout 30 adb logcat -c
             echo "=== launch"; timeout 90 adb shell am start -W -n com.mushaf.reader/com.mushaf.reader.offline.OfflineActivity; echo "start_exit=$?"
             sleep 25
@@ -74,6 +77,7 @@ jobs:
             echo "=== app log"; timeout 60 adb logcat -d -v time -s mushaf-off:* mushaf:* AndroidRuntime:E ActivityManager:E chromium:E > app.log; tail -120 app.log
             echo "=== dumpsys activity"; timeout 60 adb shell dumpsys activity activities > dumpsys.txt; grep -E "mResumedActivity|topResumedActivity" dumpsys.txt
             echo "=== screenshot"; timeout 60 adb exec-out screencap -p > screen.png; ls -l screen.png
+            echo "=== focus after"; timeout 30 adb shell dumpsys window | grep -E "mCurrentFocus"
             echo "=== home"; timeout 30 adb shell input keyevent KEYCODE_HOME; sleep 6
             timeout 60 adb exec-out screencap -p > home.png
             echo "=== drawer"; timeout 30 adb shell input swipe 540 1700 540 500 400; sleep 4
