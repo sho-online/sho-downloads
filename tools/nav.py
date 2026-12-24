@@ -140,10 +140,20 @@ def open_from_more(idx, label, shotname):
     print(f"  focus before: {focus()}")
     before = f"_{idx}_before"
     mb, _ = shot(before)
-    # ارجع لصفحة المصحف الأول، وبعدين افتح «المزيد» من الشريط السفلي
-    sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1)
-    sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1)
-    sh("adb shell input tap 32 617"); time.sleep(2)
+    # ارجع لصفحة المصحف الأول (مع تأكيد الخروج لو ظهر ديالوج)، وبعدين افتح «المزيد»
+    for _ in range(3):
+        ex = find_scroll(idx, ["اخرج"], tries=1)
+        if ex:
+            print(f"  confirm exit dialog -> tap '{ex['text'][:30]}'")
+            sh(f"adb shell input tap {ex['x']} {ex['y']}"); time.sleep(2)
+            continue
+        bar = find_scroll(idx, ["المزيد"], tries=1)
+        if bar:
+            break
+        sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    bar = find_scroll(idx, ["المزيد"], tries=1)
+    if bar:
+        sh(f"adb shell input tap {bar['x']} {bar['y']}"); time.sleep(2)
     hit = find_scroll(idx, [label])
     if not hit:
         print(f"  ! '{label}' not found even after scrolling")
