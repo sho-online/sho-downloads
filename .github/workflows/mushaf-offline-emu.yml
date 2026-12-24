@@ -1,0 +1,103 @@
+name: mushaf-offline-emu
+
+# Reproduces the launch crash of the offline WebView APK on an Android 11
+# system image (API 30, x86_64) and captures the real stack trace.
+# It installs the APK published on the mushaf release; nothing is built here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: APK to install
+        default: https://github.com/sho-online/sho-downloads/releases/download/mushaf/mushaf-v306.apk
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mushaf-offline-emu.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the APK
+        run: |
+          mkdir -p dist
+          curl -sSL -o dist/app.apk "${{ github.event.inputs.apk_url || 'https://github.com/sho-online/sho-downloads/releases/download/mushaf/mushaf-web-offline.apk' }}"
+          ls -l dist/app.apk
+          md5sum dist/app.apk
+
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "no /dev/kvm"
+
+      - name: Install and launch on Android 11
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel auto
+          emulator-boot-timeout: 1200
+          script: |
+            adb shell getprop ro.build.version.release
+            adb shell pm list packages | grep mushaf || true
+            adb install -r dist/app.apk || adb install -r -d dist/app.apk
+            adb logcat -c
+            adb shell am start -W -n com.mushaf.reader/com.mushaf.reader.offline.OfflineActivity || true
+            sleep 20
+            echo "=== focused window:"
+            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
+            echo "=== crash buffer:"
+            adb logcat -d -b crash > crash.log || true
+            cat crash.log
+            echo "=== app log:"
+            adb logcat -d -s mushaf-off:* AndroidRuntime:E ActivityManager:E > app.log || true
+            cat app.log
+            adb exec-out screencap -p > screen.png || true
+            ls -l screen.png || true
+            echo "=== launcher icon proof:"
+            adb shell input keyevent KEYCODE_HOME || true
+            sleep 8
+            adb exec-out screencap -p > home.png || true
+            adb shell input swipe 540 1700 540 500 400 || true
+            sleep 4
+            adb exec-out screencap -p > drawer.png || true
+            adb shell input keyevent KEYCODE_BACK || true
+            sleep 2
+            adb exec-out screencap -p > home2.png || true
+            ls -l home.png drawer.png home2.png || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emu-run
+          path: |
+            crash.log
+            app.log
+            screen.png
+            home.png
+            drawer.png
+            home2.png
+          retention-days: 14
+
+      - name: Publish screenshots to emu-shots branch
+        if: always()
+        run: |
+          set -e
+          rm -rf shots && mkdir shots
+          for f in screen.png home.png drawer.png home2.png; do [ -f "$f" ] && cp "$f" shots/ || true; done
+          cd shots
+          git init -q -b emu-shots
+          git config user.email ci@instinct.local
+          git config user.name ci
+          git add -A
+          git commit -qm "emu shots run ${{ github.run_id }}" || true
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" emu-shots
