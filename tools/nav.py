@@ -352,6 +352,16 @@ def main():
         sh("adb shell run-as " + pkg + " cp /data/local/tmp/first.xml /data/data/" + pkg + "/shared_prefs/mushaf_first.xml")
         print(sh(f"adb shell am start -W -n {act} -e debugshot tafsir --ei surah 1 --ei ayah 2"))
         time.sleep(22)
+        for lab in ["متابعة", "فهمت كل المميزات", "ادخل المصحف"]:
+            h = find_scroll(0, [lab], tries=2)
+            if h:
+                print(f"  welcome tap '{lab}'")
+                sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(3)
+        if not find_scroll(0, ["تفسير الآية"], tries=1):
+            print("  tafsir not on screen, relaunch debugshot")
+            print(sh(f"adb shell am start -W -n {act} -e debugshot tafsir --ei surah 1 --ei ayah 2"))
+            time.sleep(20)
+        print(sh("adb logcat -d -s mushaf | grep 'cards duo' | tail -5") or "  (no cards duo log)")
         mt, stt = shot("step_tafsir_cards")
         print(f"  shot step_tafsir_cards.png md5={mt} size={stt}")
         print("  texts:")
