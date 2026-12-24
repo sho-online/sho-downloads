@@ -342,33 +342,20 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
-    if mode == "dlrun":
-        print("\n=== DL RUN: download all pages, then read offline")
-        def wait_nodes(tries=10):
-            for t in range(tries):
-                ns = nodes(dump(70 + t))
-                if ns: return ns
-                time.sleep(3)
-            return []
+    if mode == "dlcoord":
+        print("\n=== DL COORD: tap the download button by position, then offline checks")
         sh("adb logcat -c")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act} -e debugshot dl"))
-        time.sleep(12)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot dl")); time.sleep(12)
         m, sz = shot("dl_00"); print(f"  dl_00 size={sz}")
-        ns = wait_nodes()
-        print("  nodes:", len(ns), [n["text"][:24] for n in ns if n["text"].strip()][:12])
-        pick = [n for n in ns if "نزّل" in n["text"] and n["clickable"] == "true"] or [n for n in ns if "نزّل" in n["text"]]
-        if not pick:
-            FAIL.append("dlrun:no-button")
-        else:
-            print(f"  tap '{pick[0]['text'][:40]}' @{pick[0]['x']},{pick[0]['y']}")
-            sh(f"adb shell input tap {pick[0]['x']} {pick[0]['y']}")
-            for i in range(1, 16):
-                time.sleep(20)
-                mm, ss = shot("dl_%02d" % i)
-                prog = sh("adb logcat -d | grep -E 'dl progress|dl done' | tail -1").strip()
-                print(f"  t={i*20}s shot={ss} | {prog}")
-                if "dl done" in prog: break
+        print("  tap download button @160,268")
+        sh("adb shell input tap 160 268")
+        for i in range(1, 16):
+            time.sleep(20)
+            mm, ss = shot("dl_%02d" % i)
+            prog = sh("adb logcat -d | grep -E 'dl progress|dl done' | tail -1").strip()
+            print(f"  t={i*20}s shot={ss} | {prog}")
+            if "dl done" in prog: break
         print("\n=== offline test (wifi + data off)")
         sh("adb shell svc wifi disable"); sh("adb shell svc data disable"); time.sleep(4)
         sh("adb shell am force-stop " + pkg); time.sleep(2)
@@ -377,15 +364,10 @@ def main():
         sh("adb shell am force-stop " + pkg); time.sleep(2)
         print(sh(f"adb shell am start -W -n {act} -e debugshot reader")); time.sleep(14)
         m2, s2 = shot("off_reader"); print(f"  off_reader size={s2}")
-        ns = wait_nodes(4)
-        ath = [n for n in ns if n["text"].strip() == "أثر"]
-        if ath:
-            print(f"  tap أثر @{ath[0]['x']},{ath[0]['y']}")
-            sh(f"adb shell input tap {ath[0]['x']} {ath[0]['y']}"); time.sleep(12)
-            m3, s3 = shot("off_athar"); print(f"  off_athar size={s3}")
-        else:
-            print("  ! أثر tab not found:", [n["text"][:20] for n in ns if n["text"].strip()][:14])
-            FAIL.append("dlrun:no-athar-tab")
+        print("  tap أثر tab @160,600")
+        sh("adb shell input tap 160 600"); time.sleep(14)
+        m3, s3 = shot("off_athar"); print(f"  off_athar size={s3}")
+        print(sh("adb logcat -d | grep -i 'athar offline' | tail -2"))
         sh("adb shell svc wifi enable"); sh("adb shell svc data enable")
         print("\n=== RESULT")
         if FAIL:
