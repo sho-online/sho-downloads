@@ -344,7 +344,7 @@ def main():
         sys.exit(0 if not FAIL else 1)
     if mode == "shellshot":
         print("\n=== SHELL SHOTS: three screens inside the shell, straight to the route")
-        for route in ["home", "reader", "tafsir"]:
+        for route in ["home", "reader", "tafsir", "athar"]:
             sh("adb shell am force-stop " + pkg); time.sleep(2)
             print(sh(f"adb shell am start -W -n {act} -e debugshot {route}"))
             time.sleep(11)
