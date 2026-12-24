@@ -355,15 +355,8 @@ def main():
         # اقلب كام صفحة عشان نوصل لصفحة نص مش الغلاف
         # بعد شاشات الترحيب نعيد طلب الصفحة (الترحيب بيرجّع الغلاف)
         sh(f"adb shell am start -n {act} -e debugshot page --ei page 50"); time.sleep(7)
-        # سوّايبات لحد ما نوصل صفحة ٣ أو أكتر (بنقرا الصفحة من اللوج)
-        for k in range(12):
-            sh("adb shell input swipe 160 560 160 70 900"); time.sleep(2.5)
-            ln = sh("adb logcat -d -v time -s mushaf:* | grep -E 'show page=' | tail -1")
-            print(f"  swipe {k+1}: {ln.strip()[-60:]}")
-            import re as _re
-            m = _re.search(r"show page=(\d+)", ln)
-            if m and int(m.group(1)) >= 3:
-                print("  reached page", m.group(1)); break
+        # مفيش سوّايبات: الصفحة بتتحط من الأمر وبعدها بنصوّر على طول
+        time.sleep(2)
         time.sleep(3)
         time.sleep(2)
         mn, sn = shot("step_night_page")
