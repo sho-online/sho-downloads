@@ -355,21 +355,10 @@ def main():
         # اقلب كام صفحة عشان نوصل لصفحة نص مش الغلاف
         # بعد شاشات الترحيب نعيد طلب الصفحة (الترحيب بيرجّع الغلاف)
         sh(f"adb shell am start -n {act} -e debugshot page --ei page 50"); time.sleep(7)
-        # اروح لصفحة نص عبر الفهرس
-        idx = find_scroll(0, ["فهرس"], tries=3)
-        if idx:
-            print(f"  tap فهرس at {idx['x']},{idx['y']}")
-            sh(f"adb shell input tap {idx['x']} {idx['y']}"); time.sleep(4)
-            for nm in ["الكهف", "البقرة", "آل عمران"]:
-                h = find_scroll(0, [nm], tries=2)
-                if h:
-                    print(f"  tap {nm} at {h['x']},{h['y']}")
-                    sh(f"adb shell input tap {h['x']} {h['y']}"); time.sleep(4)
-                    break
-            for _ in range(2):
-                x = [n for n in nodes(dump(0)) if (n.get("text") or "").strip() == "✕"]
-                if not x: break
-                sh(f"adb shell input tap {x[-1]['x']} {x[-1]['y']}"); time.sleep(2)
+        # سوّايبات بطيئة بخطوات لحد صفحة نص
+        for k in range(6):
+            sh("adb shell input swipe 160 520 160 150 800"); time.sleep(3)
+            print(f"  swipe {k+1}")
         time.sleep(3)
         time.sleep(2)
         mn, sn = shot("step_night_page")
