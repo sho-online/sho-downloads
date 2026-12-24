@@ -301,6 +301,18 @@ def main():
                     sh(f"adb shell input tap {ok3['x']} {ok3['y']}"); time.sleep(3)
                     mc, sc = shot("step_tasmi3_clean")
                     print(f"  shot step_tasmi3_clean.png md5={mc} size={sc}")
+                    # دايرة المايك: بنلاقيها بالـcontent-desc
+                    micn = None
+                    for n in nodes(dump(0)):
+                        if "مايك" in (n.get("text") or ""):
+                            micn = n; break
+                    if micn:
+                        print(f"  tap mic circle at {micn['x']},{micn['y']}")
+                        sh(f"adb shell input tap {micn['x']} {micn['y']}"); time.sleep(4)
+                        mm, sm = shot("step_tasmi3_rec")
+                        print(f"  shot step_tasmi3_rec.png md5={mm} size={sm}")
+                    else:
+                        print("  ! mic circle (content-desc) not found"); FAIL.append("tasmi3:no-mic-circle")
                 print("  tasmi3 texts:")
                 for n in nodes(dump(0)):
                     t = n["text"].strip()
