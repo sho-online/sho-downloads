@@ -219,17 +219,26 @@ def main():
     else:
         print("  ! 'المعلم الذكي' not found"); FAIL.append("step12:smart:not-found")
 
-    # التقليب: سحبة على صفحة المصحف ولازم الشاشة تتغير
-    print("\n=== STEP 11: page turn")
-    m1, _ = shot("_turn_before")
-    sh("adb shell input swipe 260 400 60 400 200")
-    time.sleep(3)
-    m2, sz = shot("step11_turn")
-    print(f"  shot step11_turn.png md5={m2} size={sz}")
-    if m1 == m2:
-        print("  ! page did not turn"); FAIL.append("step11:turn:no-change")
+    # التقليب: نرجع لصفحة المصحف الأول ونتأكد إننا عليها، وبعدين نسحب ونقارن
+    print("\n=== STEP 13: page turn (inside the mushaf page)")
+    sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(1)
+    sh("adb shell input keyevent KEYCODE_BACK"); time.sleep(2)
+    path = dump("13_on_page")
+    ns = nodes(path)
+    on_page = any("المزيد" in n["text"] for n in ns) and any("فهرس" in n["text"] for n in ns)
+    print("  on mushaf page (bar visible):", on_page)
+    if not on_page:
+        print("  ! not on the mushaf page, skipping the turn test"); FAIL.append("step13:not-on-page")
     else:
-        print("  OK page turned")
+        m1, _ = shot("step13_page_before")
+        sh("adb shell input swipe 260 400 60 400 200"); time.sleep(4)
+        m2, sz = shot("step13_page_after")
+        print(f"  before md5={m1}")
+        print(f"  after  md5={m2} size={sz}")
+        if m1 == m2:
+            print("  ! page did not turn"); FAIL.append("step13:turn:no-change")
+        else:
+            print("  OK page turned")
 
     print("\n=== crash buffer")
     print(sh("adb logcat -d -b crash | tail -40") or "(empty)")
