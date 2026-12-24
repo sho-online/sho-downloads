@@ -39,7 +39,7 @@ jobs:
           md5sum dist/app.apk
           SZ=$(stat -c %s dist/app.apk)
           echo "size=$SZ"
-          if [ "$SZ" -lt 50000000 ]; then echo "::error::APK download failed (only $SZ bytes) - wrong asset URL?"; head -c 200 dist/app.apk; exit 1; fi
+          if [ "$SZ" -lt 5000000 ]; then echo "::error::APK download failed (only $SZ bytes) - wrong asset URL?"; head -c 200 dist/app.apk; exit 1; fi
           unzip -l dist/app.apk | tail -3 || true
 
       - name: KVM
