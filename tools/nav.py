@@ -242,6 +242,7 @@ def main():
     open_from_more(8, "الإعدادات", "step8_settings")
     open_from_more(9, "المعلم الذكي", "step9_smart")
     open_from_more(10, "علامات الحفظ", "step10_bookmarks")
+    open_from_more(11, "الرئيسية", "step11_home")
 
     # التسميع من جوه المعلم الذكي
     print("\n=== STEP 12: smart -> name -> tashih")
