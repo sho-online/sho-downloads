@@ -389,6 +389,21 @@ def main():
         print("ALL STEPS PASSED")
         return
 
+    if mode == "smoke":
+        print("\n=== SMOKE: first launch of the shipping APK")
+        sh("adb logcat -c")
+        sh("adb shell pm clear " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act}"))
+        time.sleep(16)
+        m, sz = shot("smoke_00_open"); print(f"  smoke_00_open size={sz}")
+        print("  focus:", focus())
+        print(sh("adb logcat -d | grep -iE 'permission|FATAL|mushaf' | tail -6"))
+        print("\n=== RESULT")
+        if FAIL:
+            print("FAILED:", ", ".join(FAIL)); sys.exit(1)
+        print("ALL STEPS PASSED")
+        return
+
     if mode == "tafsir":
         print("\n=== tafsir cards")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
