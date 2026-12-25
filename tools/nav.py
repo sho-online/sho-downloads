@@ -395,7 +395,7 @@ def main():
         m, sz = shot("or_02_offline_read"); print(f"  or_02_offline_read size={sz}")
         print("  reader log:", last("debugshot reader|ERR_NAME|ERR_INTERNET|ERR_CONNECTION") or "(clean)")
         opened = False
-        for x in (206, 160, 228, 183):
+        for x in (114, 137, 91, 160, 206):
             print(f"  اضغط تبويب أثر @{x},600")
             sh(f"adb shell input tap {x} 600"); time.sleep(12)
             f = focus()
