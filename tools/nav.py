@@ -452,6 +452,21 @@ def main():
         print("ALL STEPS PASSED")
         return
 
+    if mode == "more":
+        print("\n=== MORE: شاشة المزيد بعد تطبيق الـOTA (للبحث عن بانر التركيب)")
+        sh("adb logcat -c")
+        sh("adb shell pm clear " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot more")); time.sleep(16)
+        print("  focus:", focus())
+        m, sz = shot("more_00"); print(f"  more_00 size={sz}")
+        print(sh("adb logcat -d | grep -iE 'webupdate' | tail -3"))
+        m2, sz2 = shot("more_01"); print(f"  more_01 size={sz2}")
+        print("\n=== RESULT")
+        if FAIL:
+            print("FAILED:", ", ".join(FAIL)); sys.exit(1)
+        print("ALL STEPS PASSED")
+        return
+
     if mode == "smoke":
         print("\n=== SMOKE: first launch of the shipping APK")
         sh("adb logcat -c")
