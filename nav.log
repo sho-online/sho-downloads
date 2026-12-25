@@ -1,0 +1,88 @@
+device: Physical size: 320x640
+density: Physical density: 160
+android: 11
+
+=== resolve package/activity
+packages: ['com.mushaf.reader']
+launch component: com.mushaf.reader/.ShellActivity
+nav mode: athar
+
+=== ATHAR: تسجيل من جوه الشاشة + فيد + لايك + كومنت + نشر صورة + ✕ + زر الرجوع
+  حساب الاختبار: user=athartest1749 email=athartest1749@example.com
+Starting: Intent { cmp=com.mushaf.reader/.ShellActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.mushaf.reader/.ShellActivity
+TotalTime: 893
+WaitTime: 904
+Complete
+
+  focus: mCurrentFocus=Window{14e6319 u0 com.mushaf.reader/com.mushaf.reader.AtharActivity}
+  at_1_login size=16656
+  → أنشئ حساب
+  at_2_signup size=20500
+  → املأ الفورم
+  at_3_filled size=19152
+  → إنشاء الحساب
+  at_4_feed size=271429
+  webview: versionName=83.0.4103.106
+  → لايك على أول بوست (بعد تمرير 170 بكسل عشان aspect-ratio مش مدعوم)
+  at_5a_scrolled size=222795
+  at_5_liked size=222795
+  → افتح البوست واكتب كومنت
+  at_6_post size=222795
+  at_6b_typed size=16725
+  at_7_comment size=30100
+  log كومنت: 12-25 15:03:14.033  5104  5104 I mushaf  : [mushaf] athar loaded https://athar-api.nada3tia-1100.workers.dev/app viewport=320x616
+12-25 15:03:18.356  5104  5104 I mushaf  : [mushaf] athar back -> goBack
+12-25 15:03:18.357  5104  5104 I mushaf  : [mushaf] athar loaded https://athar-api.nada3tia-1100.workers.dev/app viewport=320x616
+
+  → اقفل البوست (✕ داخلي)
+  at_8_feed2 size=29956
+  → الكومبوزر: اختر صورة
+  at_9_composer size=16725
+  focus بعد «اختر صورة»: mCurrentFocus=Window{d6e3669 u0 com.google.android.documentsui/com.android.documentsui.picker.PickActivity}
+  at_10_picker size=30899
+  chooser log: 12-25 15:03:32.255  6480  6480 D ChooserActivity: System Time Cost is 41
+12-25 15:03:33.561  6480  6480 D ChooserActivity: unbindRemainingServices, 0 left
+12-25 15:03:37.201   425  6486 I iorapd  : Perfetto TraceBuffer saved to file: /data/misc/iorapd/android/30/com.android.internal.app.ChooserActivity/raw_traces/1798211017201410918.perfetto_trace.pb
+
+  عناصر المنتقي: 63
+  اختار:  @160,320
+  at_11_picked size=30899
+  picked log: 
+  ! مفيش صورة — محاولة تانية على الصورة مباشرة
+    tap 88,400 -> 
+    tap 88,400 -> 
+    tap 95,460 -> 
+    tap 88,340 -> 
+  at_11b_after_pick2 size=31001
+  → اكتب وصف وانشر
+  at_12_ready size=16905
+  at_13_published size=16905
+  publish log: 12-25 15:03:32.160  5104  5104 I mushaf  : [mushaf] athar file chooser accept=image/*,video/*
+12-25 15:03:32.444  6508  6508 D Documents: shouldRestrictStorageAccessFramework = true, packageName = com.mushaf.reader
+12-25 15:04:07.754  5104  5104 I mushaf  : [mushaf] athar file picked n=0 rc=0
+
+  → ✕ فوق
+  focus بعد ✕: mCurrentFocus=Window{d1cb117 u0 com.mushaf.reader/com.mushaf.reader.ShellActivity}
+  at_14_back_app size=22700
+  → زر الرجوع الأندرويد جوه بوست
+Starting: Intent { cmp=com.mushaf.reader/.ShellActivity (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.mushaf.reader/.ShellActivity
+TotalTime: 468
+WaitTime: 470
+Complete
+
+  focus بعد إعادة الفتح: mCurrentFocus=Window{86d14a9 u0 com.mushaf.reader/com.mushaf.reader.AtharActivity}
+  at_15_post2 size=269757
+  focus بعد الرجوع: mCurrentFocus=Window{86d14a9 u0 com.mushaf.reader/com.mushaf.reader.AtharActivity}
+  at_16_after_back size=271591
+  back log: 12-25 15:03:18.356  5104  5104 I mushaf  : [mushaf] athar back -> goBack
+12-25 15:04:44.336  6913  6913 I mushaf  : [mushaf] athar back -> goBack
+
+
+=== RESULT
+ATHAR RUN DONE

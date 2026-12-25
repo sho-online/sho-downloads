@@ -1,0 +1,32 @@
+--------- beginning of main
+--------- beginning of system
+--------- beginning of kernel
+12-25 15:02:10.341 E/chromium( 5104): [ERROR:filesystem_posix.cc(62)] mkdir /data/user/0/com.mushaf.reader/cache/WebView/Crashpad: No such file or directory (2)
+12-25 15:02:10.457 I/mushaf  ( 5104): [mushaf] shell open
+12-25 15:02:11.086 I/mushaf  ( 5104): [mushaf] asr bridge available=false
+12-25 15:02:11.100 I/mushaf  ( 5104): [mushaf] webupdate remote=2026-12-25.4 local=
+12-25 15:02:11.135 I/mushaf  ( 5104): [mushaf] shell debugshot athar
+12-25 15:02:11.242 I/mushaf  ( 5104): [mushaf] webupdate zip bytes=84545 sha=f0d164903020ff1d7d80373e26765b67e385faf2b85e086620941d52f3906a08
+12-25 15:02:11.259 I/mushaf  ( 5104): [mushaf] webupdate applied build=2026-12-25.4 files=4
+12-25 15:02:11.551 I/mushaf  ( 5104): [mushaf] athar bridge called
+12-25 15:02:15.875 I/mushaf  ( 5104): [mushaf] shell img "{\"#app\":[320,616,\"320px\",\"block\",\"relative\"],\".scr\":[320,616,\"320px\",\"flex\",\"static\"],\".rbody\":\"none\",\".pgwrap\":\"none\",\"#pgImg\":\"none\",\"iw\":320}"
+12-25 15:02:16.951 I/mushaf  ( 5104): [mushaf] athar loaded https://athar-api.nada3tia-1100.workers.dev/app viewport=320x616
+12-25 15:02:17.477 I/mushaf  ( 5104): [mushaf] shell viewport "{\"iw\":320,\"ih\":616,\"sw\":320,\"cw\":320,\"dpr\":1,\"vw\":320}"
+12-25 15:03:14.033 I/mushaf  ( 5104): [mushaf] athar loaded https://athar-api.nada3tia-1100.workers.dev/app viewport=320x616
+12-25 15:03:18.356 I/mushaf  ( 5104): [mushaf] athar back -> goBack
+12-25 15:03:18.357 I/mushaf  ( 5104): [mushaf] athar loaded https://athar-api.nada3tia-1100.workers.dev/app viewport=320x616
+12-25 15:03:28.565 I/mushaf  ( 5104): [mushaf] athar loaded https://athar-api.nada3tia-1100.workers.dev/app viewport=320x616
+12-25 15:03:32.160 I/mushaf  ( 5104): [mushaf] athar file chooser accept=image/*,video/*
+12-25 15:04:07.754 I/mushaf  ( 5104): [mushaf] athar file picked n=0 rc=0
+12-25 15:04:24.339 I/mushaf  ( 6913): [mushaf] shell open
+12-25 15:04:24.625 I/mushaf  ( 6913): [mushaf] asr bridge available=false
+12-25 15:04:24.639 I/mushaf  ( 6913): [mushaf] shell debugshot athar
+12-25 15:04:24.722 I/mushaf  ( 6913): [mushaf] webupdate remote=2026-12-25.4 local=2026-12-25.4
+12-25 15:04:24.722 I/mushaf  ( 6913): [mushaf] webupdate up-to-date
+12-25 15:04:25.055 I/mushaf  ( 6913): [mushaf] athar bridge called
+12-25 15:04:28.496 I/mushaf  ( 6913): [mushaf] athar loaded https://athar-api.nada3tia-1100.workers.dev/app viewport=320x616
+12-25 15:04:28.648 I/mushaf  ( 6913): [mushaf] shell img "{\"#app\":[320,616,\"320px\",\"block\",\"relative\"],\".scr\":[320,616,\"320px\",\"flex\",\"static\"],\".rbody\":\"none\",\".pgwrap\":\"none\",\"#pgImg\":\"none\",\"iw\":320}"
+12-25 15:04:31.359 I/mushaf  ( 6913): [mushaf] shell viewport "{\"iw\":320,\"ih\":616,\"sw\":320,\"cw\":320,\"dpr\":1,\"vw\":320}"
+12-25 15:04:39.706 I/mushaf  ( 6913): [mushaf] athar loaded https://athar-api.nada3tia-1100.workers.dev/app viewport=320x616
+12-25 15:04:44.336 I/mushaf  ( 6913): [mushaf] athar back -> goBack
+12-25 15:04:44.338 I/mushaf  ( 6913): [mushaf] athar loaded https://athar-api.nada3tia-1100.workers.dev/app viewport=320x616
