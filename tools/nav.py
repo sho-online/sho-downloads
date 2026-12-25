@@ -360,29 +360,47 @@ def main():
         return
 
     if mode == "offread":
-        print("\n=== OFFREAD: download, then read offline + athar offline")
-        def prog():
-            return sh("adb logcat -d | grep -E 'dl progress|dl done' | tail -1").strip()
+        print("\n=== OFFREAD: نزّل جوه التطبيق، وبعدين اقرا والنت مقفول + أثر أوفلاين")
+        def last(pat):
+            return sh("adb logcat -d | grep -E '%s' | tail -1" % pat).strip()
         sh("adb logcat -c")
         sh("adb shell pm clear " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act} -e debugshot dl")); time.sleep(12)
-        shot("or_00_dl")
-        sh("adb shell input tap 160 268")
-        for i in range(1, 12):
+        print(sh(f"adb shell am start -W -n {act} -e debugshot dl")); time.sleep(14)
+        m, sz = shot("or_00_dl"); print(f"  or_00_dl size={sz}")
+        started = False
+        for y in (180, 210, 240, 270, 300, 330, 360, 400, 440, 480, 520):
+            sh(f"adb shell input tap 160 {y}")
+            time.sleep(5)
+            p = last("dl progress|dl done")
+            print(f"  tap 160,{y} -> {p or '(مفيش لوج تنزيل)'}")
+            if "dl progress" in p or "dl done" in p:
+                started = True; break
+        if not started:
+            FAIL.append("offread:download-not-started")
+        done = False
+        for i in range(1, 21):
             time.sleep(15)
-            p = prog()
+            p = last("dl progress|dl done")
             print(f"  t={i*15}s | {p}")
-            if "dl done" in p: break
+            if "dl done" in p: done = True; break
+        if not done: FAIL.append("offread:download-not-finished")
         m, sz = shot("or_01_done"); print(f"  or_01_done size={sz}")
-        print("  cut network")
-        sh("adb shell svc wifi disable"); sh("adb shell svc data disable"); time.sleep(4)
+        print("  نقفل الشبكة")
+        sh("adb shell svc wifi disable"); sh("adb shell svc data disable")
+        sh("adb shell settings put global airplane_mode_on 1"); sh("adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true")
+        time.sleep(5)
+        print("  net check:", sh("adb shell ping -c 1 -W 3 8.8.8.8 | tail -2").strip() or "(ping empty)")
         sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act} -e debugshot reader")); time.sleep(15)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot reader")); time.sleep(16)
         m, sz = shot("or_02_offline_read"); print(f"  or_02_offline_read size={sz}")
-        print("  tap أثر @206,600"); sh("adb shell input tap 206 600"); time.sleep(14)
+        print("  reader log:", last("debugshot reader|ERR_NAME|ERR_INTERNET|ERR_CONNECTION") or "(clean)")
+        print("  اضغط تبويب أثر @206,600")
+        sh("adb shell input tap 206 600"); time.sleep(15)
         m, sz = shot("or_03_offline_athar"); print(f"  or_03_offline_athar size={sz}")
+        print("  athar log:", last("athar offline|athar") or "(مفيش لوج أثر)")
+        print(sh("adb shell dumpsys window | grep mCurrentFocus").strip())
+        sh("adb shell settings put global airplane_mode_on 0"); sh("adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false")
         sh("adb shell svc wifi enable"); sh("adb shell svc data enable")
-        print(sh("adb logcat -d | grep -iE 'athar offline|dl done' | tail -3"))
         print("\n=== RESULT")
         if FAIL:
             print("FAILED:", ", ".join(FAIL)); sys.exit(1)
