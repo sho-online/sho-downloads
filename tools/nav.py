@@ -467,6 +467,81 @@ def main():
         print("ALL STEPS PASSED")
         return
 
+    if mode == "athar":
+        print("\n=== ATHAR: تسجيل من جوه الشاشة + فيد + لايك + كومنت + نشر صورة + ✕")
+        import random
+        tag = str(random.randint(1000, 9999))
+        user = "athartest" + tag
+        email = user + "@example.com"
+        pw = "AtharTest2026"
+        print(f"  حساب الاختبار: user={user} email={email}")
+
+        def tap(x, y, w=1.5):
+            sh(f"adb shell input tap {x} {y}"); time.sleep(w)
+
+        def typ(t):
+            sh("adb shell input text '%s'" % t); time.sleep(1.2)
+
+        sh("adb logcat -c")
+        sh("adb shell pm clear " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot athar")); time.sleep(15)
+        print("  focus:", focus())
+        m, sz = shot("at_1_login"); print(f"  at_1_login size={sz}")
+
+        print("  → أنشئ حساب")
+        tap(107, 395, 3)
+        m, sz = shot("at_2_signup"); print(f"  at_2_signup size={sz}")
+
+        print("  → املأ الفورم")
+        tap(160, 191); typ("AtharTest")
+        tap(160, 235); typ(user)
+        tap(160, 279); typ(email)
+        tap(160, 323); typ(pw)
+        sh("adb shell input keyevent 4"); time.sleep(1)
+        m, sz = shot("at_3_filled"); print(f"  at_3_filled size={sz}")
+
+        print("  → إنشاء الحساب")
+        tap(160, 381, 2)
+        time.sleep(9)
+        m, sz = shot("at_4_feed"); print(f"  at_4_feed size={sz}")
+
+        print("  → لايك على أول بوست")
+        tap(296, 474, 4)
+        m, sz = shot("at_5_liked"); print(f"  at_5_liked size={sz}")
+
+        print("  → افتح البوست واكتب كومنت")
+        tap(160, 294, 4)
+        m, sz = shot("at_6_post"); print(f"  at_6_post size={sz}")
+        tap(157, 615, 2)
+        typ("تعليق تجربة " + tag)
+        sh("adb shell input keyevent 4"); time.sleep(1.5)
+        m, sz = shot("at_7_typed"); print(f"  at_7_typed size={sz}")
+        tap(26, 615, 4)
+        m, sz = shot("at_8_comment"); print(f"  at_8_comment size={sz}")
+
+        print("  → اقفل البوست")
+        tap(294, 48, 3)
+        m, sz = shot("at_9_feed2"); print(f"  at_9_feed2 size={sz}")
+
+        print("  → افتح الكومبوزر واضغط «اختر صورة أو فيديو»")
+        tap(160, 616, 3)
+        m, sz = shot("at_10_composer"); print(f"  at_10_composer size={sz}")
+        tap(160, 161, 5)
+        m, sz = shot("at_11_after_pick"); print(f"  at_11_after_pick size={sz}")
+        print("  focus بعد اختيار الصورة:", focus())
+        print("  log بعد الاختيار:", sh("adb logcat -d | grep -iE 'chooser|file|DocumentsUI|mushaf' | tail -6"))
+
+        print("  → ✕ فوق")
+        tap(40, 40, 3)
+        f = focus(); print("  focus بعد ✕:", f)
+        if "AtharActivity" in f: FAIL.append("athar:close-not-working")
+        m, sz = shot("at_12_back_app"); print(f"  at_12_back_app size={sz}")
+        print("\n=== RESULT")
+        if FAIL:
+            print("FAILED:", ", ".join(FAIL)); sys.exit(1)
+        print("ATHAR RUN DONE")
+        return
+
     if mode == "smoke":
         print("\n=== SMOKE: first launch of the shipping APK")
         sh("adb logcat -c")
