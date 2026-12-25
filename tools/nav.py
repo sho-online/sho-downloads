@@ -394,8 +394,17 @@ def main():
         print(sh(f"adb shell am start -W -n {act} -e debugshot reader")); time.sleep(16)
         m, sz = shot("or_02_offline_read"); print(f"  or_02_offline_read size={sz}")
         print("  reader log:", last("debugshot reader|ERR_NAME|ERR_INTERNET|ERR_CONNECTION") or "(clean)")
-        print("  اضغط تبويب أثر @206,600")
-        sh("adb shell input tap 206 600"); time.sleep(15)
+        opened = False
+        for x in (206, 160, 228, 183):
+            print(f"  اضغط تبويب أثر @{x},600")
+            sh(f"adb shell input tap {x} 600"); time.sleep(12)
+            f = focus()
+            print(f"    focus: {f}")
+            if "AtharActivity" in f:
+                opened = True; break
+        if not opened:
+            FAIL.append("offread:athar-tab-not-opened")
+        time.sleep(4)
         m, sz = shot("or_03_offline_athar"); print(f"  or_03_offline_athar size={sz}")
         print("  athar log:", last("athar offline|athar") or "(مفيش لوج أثر)")
         print(sh("adb shell dumpsys window | grep mCurrentFocus").strip())
