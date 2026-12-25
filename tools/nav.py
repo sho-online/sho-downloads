@@ -510,7 +510,10 @@ def main():
         time.sleep(10)
         m, sz = shot("at_4_feed"); print(f"  at_4_feed size={sz}")
 
-        print("  → لايك على أول بوست")
+        print("  webview:", sh("adb shell dumpsys package com.google.android.webview | grep -m1 versionName").strip())
+        print("  → لايك على أول بوست (بعد تمرير 170 بكسل عشان aspect-ratio مش مدعوم)")
+        sh("adb shell input swipe 160 450 160 280 400"); time.sleep(3)
+        m, sz = shot("at_5a_scrolled"); print(f"  at_5a_scrolled size={sz}")
         tap(296, 474, 4)
         m, sz = shot("at_5_liked"); print(f"  at_5_liked size={sz}")
 
@@ -552,10 +555,14 @@ def main():
             print("  عناصر المنتقي:", len(cands))
             hit = None
             for c in cands:
-                if "athar_test" in c["t"]: hit = c; break
+                if "Preview" in c["t"] or "معاينة" in c["t"]: continue
+                if "athar_test" in c["t"] and c["a"] > 8000: hit = c; break
             if not hit:
                 for c in cands:
-                    if "ImageView" in c["cls"] and c["a"] > 5000 and c["y"] > 150: hit = c; break
+                    if "ImageView" in c["cls"] and c["a"] > 20000 and c["y"] > 200: hit = c; break
+            if not hit:
+                for c in cands:
+                    if c["a"] > 20000 and c["y"] > 250: hit = c; break
             if hit:
                 print(f"  اختار: {hit['t'][:40]} @{hit['x']},{hit['y']}")
                 tap(hit["x"], hit["y"], 5); picked = True
@@ -565,7 +572,16 @@ def main():
         except Exception as e:
             print("  ! ui dump:", e)
         m, sz = shot("at_11_picked"); print(f"  at_11_picked size={sz}")
-        print("  picked log:", sh("adb logcat -d | grep -iE 'athar file picked' | tail -2"))
+        plog = sh("adb logcat -d | grep -iE 'athar file picked' | tail -2").strip()
+        print("  picked log:", plog)
+        if "n=0" in plog or not plog:
+            print("  ! مفيش صورة — محاولة تانية على الصورة مباشرة")
+            for (px, py) in ((88, 380), (90, 465), (88, 330)):
+                tap(px, py, 4)
+                plog = sh("adb logcat -d | grep -iE 'athar file picked' | tail -1").strip()
+                print(f"    tap {px},{py} -> {plog}")
+                if "n=1" in plog: break
+        m, sz = shot("at_11b_after_pick2"); print(f"  at_11b_after_pick2 size={sz}")
 
         print("  → اكتب وصف وانشر")
         tap(160, 310, 2); typ("Athar test post " + tag)
@@ -582,7 +598,9 @@ def main():
         m, sz = shot("at_14_back_app"); print(f"  at_14_back_app size={sz}")
 
         print("  → زر الرجوع الأندرويد جوه بوست")
-        print(sh(f"adb shell am start -W -n {act} -e debugshot athar")); time.sleep(14)
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot athar")); time.sleep(15)
+        print("  focus بعد إعادة الفتح:", focus())
         tap(160, 294, 4)
         m, sz = shot("at_15_post2"); print(f"  at_15_post2 size={sz}")
         sh("adb shell input keyevent 4"); time.sleep(3)
