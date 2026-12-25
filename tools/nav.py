@@ -416,6 +416,42 @@ def main():
         print("ALL STEPS PASSED")
         return
 
+    if mode == "v493":
+        print("\n=== V493: أثر بال✕ فوق + الفاتحة بالبار السبعة")
+        def last(pat):
+            return sh("adb logcat -d | grep -E '%s' | tail -1" % pat).strip()
+        sh("adb logcat -c")
+        sh("adb shell pm clear " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot athar")); time.sleep(14)
+        f = focus(); print("  focus:", f)
+        if "AtharActivity" not in f:
+            FAIL.append("v493:athar-not-opened")
+        m, sz = shot("v493_athar"); print(f"  v493_athar size={sz}")
+        print(sh("adb logcat -d | grep -iE 'athar' | tail -3"))
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot dl")); time.sleep(14)
+        started = False
+        for y in (180, 210, 240, 270, 300, 330):
+            sh(f"adb shell input tap 160 {y}"); time.sleep(5)
+            p2 = last("dl progress|dl done")
+            print(f"  tap 160,{y} -> {p2 or '(مفيش)'}")
+            if "dl progress" in p2 or "dl done" in p2:
+                started = True; break
+        if not started: FAIL.append("v493:download-not-started")
+        for i in range(1, 15):
+            time.sleep(15)
+            p2 = last("dl progress|dl done")
+            print(f"  t={i*15}s | {p2}")
+            if "dl done" in p2: break
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot reader")); time.sleep(16)
+        m, sz = shot("v493_reader"); print(f"  v493_reader size={sz}")
+        print("\n=== RESULT")
+        if FAIL:
+            print("FAILED:", ", ".join(FAIL)); sys.exit(1)
+        print("ALL STEPS PASSED")
+        return
+
     if mode == "smoke":
         print("\n=== SMOKE: first launch of the shipping APK")
         sh("adb logcat -c")
