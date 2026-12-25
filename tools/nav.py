@@ -468,7 +468,7 @@ def main():
         return
 
     if mode == "athar":
-        print("\n=== ATHAR: تسجيل من جوه الشاشة + فيد + لايك + كومنت + نشر صورة + ✕")
+        print("\n=== ATHAR: تسجيل من جوه الشاشة + فيد + لايك + كومنت + نشر صورة + ✕ + زر الرجوع")
         import random
         tag = str(random.randint(1000, 9999))
         user = "athartest" + tag
@@ -481,6 +481,11 @@ def main():
 
         def typ(t):
             sh("adb shell input text '%s'" % t); time.sleep(1.2)
+
+        # صورة للاختبار على الجهاز
+        sh("adb push tools/athar_test.jpg /sdcard/Pictures/athar_test.jpg")
+        sh("adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/athar_test.jpg")
+        time.sleep(2)
 
         sh("adb logcat -c")
         sh("adb shell pm clear " + pkg); time.sleep(2)
@@ -502,7 +507,7 @@ def main():
 
         print("  → إنشاء الحساب")
         tap(160, 381, 2)
-        time.sleep(9)
+        time.sleep(10)
         m, sz = shot("at_4_feed"); print(f"  at_4_feed size={sz}")
 
         print("  → لايك على أول بوست")
@@ -513,29 +518,79 @@ def main():
         tap(160, 294, 4)
         m, sz = shot("at_6_post"); print(f"  at_6_post size={sz}")
         tap(157, 615, 2)
-        typ("تعليق تجربة " + tag)
+        typ("comment" + tag)
         sh("adb shell input keyevent 4"); time.sleep(1.5)
-        m, sz = shot("at_7_typed"); print(f"  at_7_typed size={sz}")
         tap(26, 615, 4)
-        m, sz = shot("at_8_comment"); print(f"  at_8_comment size={sz}")
+        m, sz = shot("at_7_comment"); print(f"  at_7_comment size={sz}")
+        print("  log كومنت:", sh("adb logcat -d | grep -iE 'mushaf|chromium' | tail -3"))
 
-        print("  → اقفل البوست")
+        print("  → اقفل البوست (✕ داخلي)")
         tap(294, 48, 3)
-        m, sz = shot("at_9_feed2"); print(f"  at_9_feed2 size={sz}")
+        m, sz = shot("at_8_feed2"); print(f"  at_8_feed2 size={sz}")
 
-        print("  → افتح الكومبوزر واضغط «اختر صورة أو فيديو»")
+        print("  → الكومبوزر: اختر صورة")
         tap(160, 616, 3)
-        m, sz = shot("at_10_composer"); print(f"  at_10_composer size={sz}")
+        m, sz = shot("at_9_composer"); print(f"  at_9_composer size={sz}")
         tap(160, 161, 5)
-        m, sz = shot("at_11_after_pick"); print(f"  at_11_after_pick size={sz}")
-        print("  focus بعد اختيار الصورة:", focus())
-        print("  log بعد الاختيار:", sh("adb logcat -d | grep -iE 'chooser|file|DocumentsUI|mushaf' | tail -6"))
+        print("  focus بعد «اختر صورة»:", focus())
+        m, sz = shot("at_10_picker"); print(f"  at_10_picker size={sz}")
+        print("  chooser log:", sh("adb logcat -d | grep -iE 'athar file chooser|chooser' | tail -3"))
+
+        # اختار الصورة من منتقي الملفات بالـUI tree
+        picked = False
+        sh("adb shell uiautomator dump /sdcard/ui.xml"); sh("adb pull /sdcard/ui.xml /tmp/ui_pick.xml")
+        try:
+            import xml.etree.ElementTree as ET
+            root = ET.parse("/tmp/ui_pick.xml").getroot()
+            cands = []
+            for n in root.iter("node"):
+                t = ((n.get("text") or "") + " " + (n.get("content-desc") or "")).strip()
+                m2 = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.get("bounds") or "")
+                if not m2: continue
+                x1, y1, x2, y2 = map(int, m2.groups())
+                cands.append({"t": t, "x": (x1+x2)//2, "y": (y1+y2)//2, "cls": n.get("class") or "", "a": (x2-x1)*(y2-y1)})
+            print("  عناصر المنتقي:", len(cands))
+            hit = None
+            for c in cands:
+                if "athar_test" in c["t"]: hit = c; break
+            if not hit:
+                for c in cands:
+                    if "ImageView" in c["cls"] and c["a"] > 5000 and c["y"] > 150: hit = c; break
+            if hit:
+                print(f"  اختار: {hit['t'][:40]} @{hit['x']},{hit['y']}")
+                tap(hit["x"], hit["y"], 5); picked = True
+            else:
+                for c in cands[:15]:
+                    print("    -", c["cls"], c["t"][:30], c["x"], c["y"])
+        except Exception as e:
+            print("  ! ui dump:", e)
+        m, sz = shot("at_11_picked"); print(f"  at_11_picked size={sz}")
+        print("  picked log:", sh("adb logcat -d | grep -iE 'athar file picked' | tail -2"))
+
+        print("  → اكتب وصف وانشر")
+        tap(160, 310, 2); typ("Athar test post " + tag)
+        sh("adb shell input keyevent 4"); time.sleep(1.5)
+        m, sz = shot("at_12_ready"); print(f"  at_12_ready size={sz}")
+        tap(235, 393, 8)
+        m, sz = shot("at_13_published"); print(f"  at_13_published size={sz}")
+        print("  publish log:", sh("adb logcat -d | grep -iE 'mushaf' | tail -3"))
 
         print("  → ✕ فوق")
         tap(40, 40, 3)
         f = focus(); print("  focus بعد ✕:", f)
         if "AtharActivity" in f: FAIL.append("athar:close-not-working")
-        m, sz = shot("at_12_back_app"); print(f"  at_12_back_app size={sz}")
+        m, sz = shot("at_14_back_app"); print(f"  at_14_back_app size={sz}")
+
+        print("  → زر الرجوع الأندرويد جوه بوست")
+        print(sh(f"adb shell am start -W -n {act} -e debugshot athar")); time.sleep(14)
+        tap(160, 294, 4)
+        m, sz = shot("at_15_post2"); print(f"  at_15_post2 size={sz}")
+        sh("adb shell input keyevent 4"); time.sleep(3)
+        f2 = focus(); print("  focus بعد الرجوع:", f2)
+        m, sz = shot("at_16_after_back"); print(f"  at_16_after_back size={sz}")
+        if "AtharActivity" not in f2: FAIL.append("athar:back-exits-app")
+        print("  back log:", sh("adb logcat -d | grep -iE 'athar back' | tail -3"))
+
         print("\n=== RESULT")
         if FAIL:
             print("FAILED:", ", ".join(FAIL)); sys.exit(1)
