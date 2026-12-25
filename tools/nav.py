@@ -342,6 +342,23 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
+    if mode == "asrtest":
+        print("\n=== ASR TEST: transcribe a bundled wav fully offline")
+        sh("adb logcat -c")
+        sh("adb shell am force-stop " + pkg); time.sleep(2)
+        print(sh(f"adb shell am start -W -n {act} -e debugshot asrtest"))
+        for w in range(1, 8):
+            time.sleep(15)
+            lg = sh("adb logcat -d | grep -iE 'asr test|asr tiny' | tail -3").strip()
+            print(f"  t={w*15}s | {lg}")
+            if "transcript" in lg or "failed" in lg: break
+        shot("asr_end")
+        print("\n=== RESULT")
+        if FAIL:
+            print("FAILED:", ", ".join(FAIL)); sys.exit(1)
+        print("ALL STEPS PASSED")
+        return
+
     if mode == "offread":
         print("\n=== OFFREAD: download, then read offline + athar offline")
         def prog():
