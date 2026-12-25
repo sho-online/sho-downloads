@@ -514,7 +514,7 @@ def main():
         print("  → لايك على أول بوست (بعد تمرير 170 بكسل عشان aspect-ratio مش مدعوم)")
         sh("adb shell input swipe 160 450 160 280 400"); time.sleep(3)
         m, sz = shot("at_5a_scrolled"); print(f"  at_5a_scrolled size={sz}")
-        tap(296, 474, 4)
+        tap(296, 395, 4)
         m, sz = shot("at_5_liked"); print(f"  at_5_liked size={sz}")
 
         print("  → افتح البوست واكتب كومنت")
@@ -522,6 +522,7 @@ def main():
         m, sz = shot("at_6_post"); print(f"  at_6_post size={sz}")
         tap(157, 615, 2)
         typ("comment" + tag)
+        m, sz = shot("at_6b_typed"); print(f"  at_6b_typed size={sz}")
         sh("adb shell input keyevent 4"); time.sleep(1.5)
         tap(26, 615, 4)
         m, sz = shot("at_7_comment"); print(f"  at_7_comment size={sz}")
@@ -576,7 +577,7 @@ def main():
         print("  picked log:", plog)
         if "n=0" in plog or not plog:
             print("  ! مفيش صورة — محاولة تانية على الصورة مباشرة")
-            for (px, py) in ((88, 380), (90, 465), (88, 330)):
+            for (px, py) in ((88, 400), (88, 400), (95, 460), (88, 340)):
                 tap(px, py, 4)
                 plog = sh("adb logcat -d | grep -iE 'athar file picked' | tail -1").strip()
                 print(f"    tap {px},{py} -> {plog}")
