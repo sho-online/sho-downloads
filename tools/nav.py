@@ -342,34 +342,30 @@ def main():
         print("\n=== RESULT")
         print("TASMI3 RUN DONE" if not FAIL else "FAILED: " + ", ".join(FAIL))
         sys.exit(0 if not FAIL else 1)
-    if mode == "firstrun":
-        print("\n=== FIRST RUN: sadaqa -> متابعة -> download screen -> 522/522 -> offline read")
+    if mode == "offread":
+        print("\n=== OFFREAD: download, then read offline + athar offline")
         def prog():
-            return sh("adb logcat -d | grep -E 'dl progress|dl done|dl http' | tail -2").strip()
+            return sh("adb logcat -d | grep -E 'dl progress|dl done' | tail -1").strip()
         sh("adb logcat -c")
         sh("adb shell pm clear " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act}"))
-        time.sleep(14)
-        m, sz = shot("fr_00_sadaqa"); print(f"  fr_00_sadaqa size={sz}")
-        print("  tap متابعة @160,511"); sh("adb shell input tap 160 511"); time.sleep(8)
-        m, sz = shot("fr_01a"); print(f"  fr_01a size={sz}")
-        if sz and sz > 30000 and sz < 36000:
-            print("  (looks unchanged) tap متابعة @160,600"); sh("adb shell input tap 160 600"); time.sleep(8)
-        m, sz = shot("fr_01_after_continue"); print(f"  fr_01_after_continue size={sz}")
-        print("  tap download @160,268"); sh("adb shell input tap 160 268")
-        for i in range(1, 10):
+        print(sh(f"adb shell am start -W -n {act} -e debugshot dl")); time.sleep(12)
+        shot("or_00_dl")
+        sh("adb shell input tap 160 268")
+        for i in range(1, 12):
             time.sleep(15)
             p = prog()
             print(f"  t={i*15}s | {p}")
             if "dl done" in p: break
-        m, sz = shot("fr_02_done"); print(f"  fr_02_done size={sz}")
-        print("\n  offline read")
+        m, sz = shot("or_01_done"); print(f"  or_01_done size={sz}")
+        print("  cut network")
         sh("adb shell svc wifi disable"); sh("adb shell svc data disable"); time.sleep(4)
         sh("adb shell am force-stop " + pkg); time.sleep(2)
-        print(sh(f"adb shell am start -W -n {act}")); time.sleep(14)
-        m, sz = shot("fr_03_offline"); print(f"  fr_03_offline size={sz}")
-        print(sh("adb logcat -d | grep -iE 'dl http|shell miss img' | tail -4"))
+        print(sh(f"adb shell am start -W -n {act} -e debugshot reader")); time.sleep(15)
+        m, sz = shot("or_02_offline_read"); print(f"  or_02_offline_read size={sz}")
+        print("  tap أثر @206,600"); sh("adb shell input tap 206 600"); time.sleep(14)
+        m, sz = shot("or_03_offline_athar"); print(f"  or_03_offline_athar size={sz}")
         sh("adb shell svc wifi enable"); sh("adb shell svc data enable")
+        print(sh("adb logcat -d | grep -iE 'athar offline|dl done' | tail -3"))
         print("\n=== RESULT")
         if FAIL:
             print("FAILED:", ", ".join(FAIL)); sys.exit(1)
