@@ -160,6 +160,49 @@ jobs:
         env:
           SHOTS: ${{ runner.temp }}/shots
 
+      - name: Apply the in-app update and prove it stuck
+        shell: pwsh
+        run: |
+          $app = $env:SHO_APP
+          $node = Join-Path $app 'node.exe'; if (-not (Test-Path $node)) { $node = 'node' }
+          $proc = Start-Process -FilePath $node -ArgumentList "`"$(Join-Path $app 'host.mjs')`"" -WorkingDirectory $app -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\host3.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\host3.err.txt"
+          $port = $null
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Seconds 3
+            foreach ($p in 8787..8836) { try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$p/__gate/api/state" -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { $port = $p; break } } catch { } }
+            if ($port) { break }
+          }
+          "host port: $port"
+          "SHO_PORT=$port" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "version.json BEFORE: $(Get-Content (Join-Path $app 'app\dist\version.json') -Raw)"
+          "host.mjs BEFORE md5=$((Get-FileHash (Join-Path $app 'host.mjs') -Algorithm MD5).Hash.ToLower()) bytes=$((Get-Item (Join-Path $app 'host.mjs')).Length)"
+          try {
+            $u = Invoke-WebRequest -Uri "http://127.0.0.1:$port/__gate/api/update" -Method POST -UseBasicParsing -TimeoutSec 420
+            "UPDATE: $($u.StatusCode) $($u.Content)"
+          } catch { "UPDATE call ended without a full response: $($_.Exception.Message)" }
+          $ok = $false
+          for ($i = 0; $i -lt 80; $i++) {
+            Start-Sleep -Seconds 3
+            try { $s = Invoke-WebRequest -Uri "http://127.0.0.1:$port/__gate/api/state" -UseBasicParsing -TimeoutSec 3; if ($s.StatusCode -eq 200) { "STATE AFTER UPDATE: $($s.Content)"; $ok = $true; break } } catch { }
+          }
+          "app answered again after the update: $ok"
+          "version.json AFTER: $(Get-Content (Join-Path $app 'app\dist\version.json') -Raw)"
+          "host.mjs AFTER md5=$((Get-FileHash (Join-Path $app 'host.mjs') -Algorithm MD5).Hash.ToLower()) bytes=$((Get-Item (Join-Path $app 'host.mjs')).Length)"
+          "update.mjs AFTER md5=$((Get-FileHash (Join-Path $app 'update.mjs') -Algorithm MD5).Hash.ToLower())"
+          "index.html AFTER md5=$((Get-FileHash (Join-Path $app 'app\dist\index.html') -Algorithm MD5).Hash.ToLower())"
+          $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+          if (-not (Test-Path $edge)) { $edge = 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' }
+          $bp = Start-Process -FilePath $edge -PassThru -ArgumentList @('--headless=new','--disable-gpu','--no-first-run','--disable-extensions',"--user-data-dir=$env:RUNNER_TEMP\edgeprof",'--remote-debugging-port=9222','--window-size=1280,900','about:blank')
+          Start-Sleep -Seconds 5
+          $env:SHO_DBG = '9222'; $env:SHO_SHOTS = $env:SHOTS
+          node "$env:GITHUB_WORKSPACE\.ci\driver.mjs" C
+          "driver C exit: $LASTEXITCODE"
+          Stop-Process -Id $bp.Id -Force -ErrorAction SilentlyContinue
+          "--- host3 err tail ---"; Get-Content "$env:RUNNER_TEMP\host3.err.txt" -Tail 20 -ErrorAction SilentlyContinue
+          "--- host3 out tail ---"; Get-Content "$env:RUNNER_TEMP\host3.out.txt" -Tail 20 -ErrorAction SilentlyContinue
+        env:
+          SHOTS: ${{ runner.temp }}/shots
+
       - name: Upload the evidence
         if: always()
         continue-on-error: true
@@ -174,5 +217,7 @@ jobs:
             ${{ runner.temp }}/host.err.txt
             ${{ runner.temp }}/host2.out.txt
             ${{ runner.temp }}/host2.err.txt
+            ${{ runner.temp }}/host3.out.txt
+            ${{ runner.temp }}/host3.err.txt
           if-no-files-found: warn
           retention-days: 5
