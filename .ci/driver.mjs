@@ -61,6 +61,24 @@ async function main() {
     if (r.exceptionDetails) throw new Error('JS: ' + JSON.stringify(r.exceptionDetails).slice(0, 400));
     return r.result.value;
   };
+  const clickByText = async (txt) => {
+    const rect = await evalJs(`(() => {
+      const t = ${JSON.stringify(txt)};
+      const els = [...document.querySelectorAll('body *')].filter((e) => e.children.length === 0 && e.textContent.trim() === t);
+      if (!els.length) return null;
+      const r = els[0].getBoundingClientRect();
+      return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), w: Math.round(r.width), h: Math.round(r.height) };
+    })()`);
+    if (!rect) return { clicked: false, reason: 'text not found: ' + txt };
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+      await send('Input.dispatchMouseEvent', { type, x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+      await sleep(120);
+    }
+    await sleep(2500);
+    const head = await evalJs(`document.body.innerText.replace(/\\s+/g, ' ').slice(0, 400)`);
+    return { clicked: true, at: rect, head };
+  };
+
   const goto = async (u) => { await send('Page.navigate', { url: u }); await sleep(4000); };
 
   const base = `http://127.0.0.1:${PORT}`;
@@ -94,10 +112,10 @@ async function main() {
     await goto(base + '/');
     await sleep(2500);
     await shot('02-app-after-sale');
-    // the invoice list, if the app has a hash route for it
-    await goto(base + '/#invoices');
-    await sleep(2500);
-    await shot('03-invoices');
+    // open the real sales list by clicking the sidebar item, then screenshot it
+    const cA = await clickByText('المبيعات');
+    console.log('CLICK_A ' + JSON.stringify(cA));
+    await shot('03-sales-list');
     ws.close();
     return;
   }
@@ -118,9 +136,9 @@ async function main() {
   await goto(base + '/');
   await sleep(3000);
   await shot('04-after-restart');
-  await goto(base + '/#invoices');
-  await sleep(2500);
-  await shot('05-invoices-after-restart');
+  const cB = await clickByText('المبيعات');
+  console.log('CLICK_B ' + JSON.stringify(cB));
+  await shot('05-sales-list-after-restart');
   ws.close();
 }
 
