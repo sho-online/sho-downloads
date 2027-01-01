@@ -1,0 +1,179 @@
+name: Sho 31.48 full trial (install, activate, sale, restart)
+# One job, one clean Windows machine, one pass:
+#   install the published installer -> start the app -> print the device code -> wait for a real
+#   activation code dropped at code_url -> activate -> create a shop owner, a product and a sale
+#   through the app's own API inside the running page -> restart the app -> prove the invoice is
+#   still there. Screenshots at every step.
+on:
+  workflow_dispatch:
+    inputs:
+      installer_url:
+        description: 'Installer URL under test'
+        required: true
+        default: 'https://github.com/sho-online/sho-downloads/releases/download/offline-31.48/Sho-Offline-Setup-v31.48.exe'
+      expected_md5:
+        default: '031e6e03a84918245ab17797e292bfff'
+      act_phone:
+        description: 'Phone the activation code was issued for'
+        default: '+201000000099'
+      code_url:
+        default: 'https://raw.githubusercontent.com/sho-online/sho-downloads/main/.ci/activation-code.txt'
+      wait_minutes:
+        default: '40'
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the installer
+        shell: pwsh
+        run: |
+          $u = "${{ inputs.installer_url }}"
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          "downloading $u"
+          Invoke-WebRequest -Uri $u -OutFile $out -UseBasicParsing -TimeoutSec 1200
+          $f = Get-Item $out
+          "installer bytes: $($f.Length)"
+          $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
+          "md5: $md5"
+          $want = "${{ inputs.expected_md5 }}"
+          if ($want -and ($md5 -ne $want.ToLower())) { Write-Error "md5 mismatch: got $md5 want $want"; exit 1 }
+
+      - name: Silent install
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\setup.exe" -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(900000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Write-Error "installer did not finish"; exit 1 }
+          "installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Write-Error "silent install failed"; exit 1 }
+          $root = $null
+          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShoOffline' -ErrorAction SilentlyContinue
+          if ($reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
+          if (-not $root) {
+            $c = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^Sho[ _-]?Offline$' } | Select-Object -First 1
+            if ($c) { $root = $c.FullName }
+          }
+          if (-not $root) { Write-Error "install dir missing"; exit 1 }
+          "installed under: $root"
+          $h = Get-ChildItem $root -Recurse -Filter 'host.mjs' -ErrorAction SilentlyContinue | Select-Object -First 1
+          "app dir: $($h.Directory.FullName)"
+          foreach ($rel in @('app\dist\index.html','app\worker.js','app\dist\version.json','host.mjs')) {
+            $f = Join-Path $h.Directory.FullName $rel
+            if (Test-Path $f) { "  ${rel} md5=$((Get-FileHash $f -Algorithm MD5).Hash.ToLower()) bytes=$((Get-Item $f).Length)" } else { "  ${rel}: MISSING" }
+          }
+          "installed version.json: $(Get-Content (Join-Path $h.Directory.FullName 'app\dist\version.json') -Raw)"
+          "SHO_APP=$($h.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Run the app, publish the device code, wait for the code, activate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $app = $env:SHO_APP
+          $node = Join-Path $app 'node.exe'; if (-not (Test-Path $node)) { $node = 'node' }
+          $proc = Start-Process -FilePath $node -ArgumentList "`"$(Join-Path $app 'host.mjs')`"" -WorkingDirectory $app -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\host.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\host.err.txt"
+          $port = $null
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 3
+            foreach ($p in 8787..8836) { try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$p/__gate/api/state" -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { $port = $p; break } } catch { } }
+            if ($port) { break }
+          }
+          if (-not $port) { Get-Content "$env:RUNNER_TEMP\host.err.txt" -Tail 30; Write-Error "host never answered"; exit 1 }
+          "host port: $port"
+          "SHO_PORT=$port" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $st = (Invoke-WebRequest -Uri "http://127.0.0.1:$port/__gate/api/state" -UseBasicParsing -TimeoutSec 15).Content
+          "GATE STATE: $st"
+          Set-Content "$env:RUNNER_TEMP\gate-state.json" $st -Encoding utf8
+          $dev = ($st | ConvertFrom-Json).deviceCode
+          "device code: $dev"
+          Write-Host "::notice title=sho-device-code::$dev"
+          try {
+            $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("$dev`n"))
+            $payload = @{ message = "ci: device code for run $env:GITHUB_RUN_ID"; content = $b64; branch = "main" } | ConvertTo-Json -Compress
+            $payload | Out-File "$env:RUNNER_TEMP\dc.json" -Encoding utf8 -NoNewline
+            gh api --method PUT "repos/$env:GITHUB_REPOSITORY/contents/.ci/device-code-$env:GITHUB_RUN_ID.txt" --input "$env:RUNNER_TEMP\dc.json" | Out-Null
+            "device code published"
+          } catch { "device code file publish failed" }
+
+          $codeUrl = "${{ inputs.code_url }}"
+          $waitMin = [int]"${{ inputs.wait_minutes }}"
+          $code = ''
+          $deadline = (Get-Date).AddMinutes($waitMin)
+          while ((Get-Date) -lt $deadline) {
+            try { $c = (Invoke-WebRequest -Uri ($codeUrl + '?t=' + [DateTime]::UtcNow.Ticks) -UseBasicParsing -TimeoutSec 20).Content.Trim(); if ($c -and ($c -notmatch 'PENDING') -and $c.Length -ge 6 -and $c.Length -le 40) { $code = $c; break } } catch { }
+            Start-Sleep -Seconds 15
+          }
+          "CODE RECEIVED: $([bool]$code)"
+          if (-not $code) { Write-Error "no activation code arrived"; exit 1 }
+          $body = @{ phone = "${{ inputs.act_phone }}"; code = $code } | ConvertTo-Json
+          $r = Invoke-WebRequest -Uri "http://127.0.0.1:$port/__gate/api/activate" -Method POST -Body $body -ContentType 'application/json' -UseBasicParsing -TimeoutSec 120
+          "ACTIVATE: $($r.StatusCode) $($r.Content)"
+          Start-Sleep -Seconds 4
+          $st2 = (Invoke-WebRequest -Uri "http://127.0.0.1:$port/__gate/api/state" -UseBasicParsing -TimeoutSec 20).Content
+          "GATE STATE AFTER: $st2"
+          Set-Content "$env:RUNNER_TEMP\gate-state-after.json" $st2 -Encoding utf8
+
+      - name: Drive the app (setup, product, sale) and screenshot
+        shell: pwsh
+        run: |
+          $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+          if (-not (Test-Path $edge)) { $edge = 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' }
+          $prof = Join-Path $env:RUNNER_TEMP 'edgeprof'
+          New-Item -ItemType Directory -Force $env:SHOTS | Out-Null
+          $bp = Start-Process -FilePath $edge -PassThru -ArgumentList @('--headless=new','--disable-gpu','--no-first-run','--disable-extensions',"--user-data-dir=$prof",'--remote-debugging-port=9222','--window-size=1280,900','about:blank')
+          Start-Sleep -Seconds 5
+          $env:SHO_PORT = $env:SHO_PORT; $env:SHO_DBG = '9222'; $env:SHO_SHOTS = $env:SHOTS
+          node "$env:GITHUB_WORKSPACE\.ci\driver.mjs" A
+          "driver A exit: $LASTEXITCODE"
+          Stop-Process -Id $bp.Id -Force -ErrorAction SilentlyContinue
+        env:
+          SHOTS: ${{ runner.temp }}/shots
+
+      - name: Restart the app and prove the invoice survived
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.ProcessName -match 'node|Sho' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 4
+          $app = $env:SHO_APP
+          $node = Join-Path $app 'node.exe'; if (-not (Test-Path $node)) { $node = 'node' }
+          $proc = Start-Process -FilePath $node -ArgumentList "`"$(Join-Path $app 'host.mjs')`"" -WorkingDirectory $app -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\host2.out.txt" -RedirectStandardError "$env:RUNNER_TEMP\host2.err.txt"
+          $port = $null
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Seconds 3
+            foreach ($p in 8787..8836) { try { $r = Invoke-WebRequest -Uri "http://127.0.0.1:$p/__gate/api/state" -UseBasicParsing -TimeoutSec 3; if ($r.StatusCode -eq 200) { $port = $p; break } } catch { } }
+            if ($port) { break }
+          }
+          "restarted on port: $port"
+          "SHO_PORT=$port" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+          if (-not (Test-Path $edge)) { $edge = 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' }
+          $bp = Start-Process -FilePath $edge -PassThru -ArgumentList @('--headless=new','--disable-gpu','--no-first-run','--disable-extensions',"--user-data-dir=$env:RUNNER_TEMP\edgeprof",'--remote-debugging-port=9222','--window-size=1280,900','about:blank')
+          Start-Sleep -Seconds 5
+          $env:SHO_DBG = '9222'; $env:SHO_SHOTS = $env:SHOTS
+          node "$env:GITHUB_WORKSPACE\.ci\driver.mjs" B
+          "driver B exit: $LASTEXITCODE"
+          Stop-Process -Id $bp.Id -Force -ErrorAction SilentlyContinue
+          "--- host2 tail ---"; Get-Content "$env:RUNNER_TEMP\host2.err.txt" -Tail 20 -ErrorAction SilentlyContinue
+        env:
+          SHOTS: ${{ runner.temp }}/shots
+
+      - name: Upload the evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: sho-3148-trial
+          path: |
+            ${{ runner.temp }}/shots
+            ${{ runner.temp }}/gate-state.json
+            ${{ runner.temp }}/gate-state-after.json
+            ${{ runner.temp }}/host.out.txt
+            ${{ runner.temp }}/host.err.txt
+            ${{ runner.temp }}/host2.out.txt
+            ${{ runner.temp }}/host2.err.txt
+          if-no-files-found: warn
+          retention-days: 5
