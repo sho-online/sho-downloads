@@ -1,0 +1,108 @@
+name: Sho 31.48 update payload (tar.gz for the in-app updater)
+# Builds the offline update payload for v31.48 from the SAME published installer that passed the
+# full trial, in the same shape as v31.45.tar.gz (app/ + host.mjs + update.mjs + restart.mjs), proves
+# the bytes match the tested build, and uploads it to the v31.48 release. Signing the envelope is
+# NOT done here: the T key is held by the updater task.
+on:
+  workflow_dispatch:
+    inputs:
+      installer_url:
+        default: 'https://github.com/sho-online/sho-downloads/releases/download/offline-31.48/Sho-Offline-Setup-v31.48.exe'
+      expected_md5:
+        default: '031e6e03a84918245ab17797e292bfff'
+      tag:
+        default: 'v31.48'
+permissions:
+  contents: write
+jobs:
+  payload:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download the installer
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\setup.exe"
+          Invoke-WebRequest -Uri "${{ inputs.installer_url }}" -OutFile $out -UseBasicParsing -TimeoutSec 1200
+          $md5 = (Get-FileHash $out -Algorithm MD5).Hash.ToLower()
+          "installer bytes: $((Get-Item $out).Length) md5: $md5"
+          if ($md5 -ne "${{ inputs.expected_md5 }}".ToLower()) { Write-Error "md5 mismatch"; exit 1 }
+
+      - name: Silent install and locate the app
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "$env:RUNNER_TEMP\setup.exe" -ArgumentList '/S' -PassThru
+          if (-not $p.WaitForExit(900000)) { Write-Error "installer did not finish"; exit 1 }
+          "installer exit code: $($p.ExitCode)"
+          $root = $null
+          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ShoOffline' -ErrorAction SilentlyContinue
+          if ($reg -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) { $root = $reg.InstallLocation }
+          $h = Get-ChildItem $root -Recurse -Filter 'host.mjs' -ErrorAction SilentlyContinue | Select-Object -First 1
+          "app dir: $($h.Directory.FullName)"
+          "SHO_APP=$($h.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "--- installed tree (top 2 levels) ---"
+          Get-ChildItem $h.Directory.FullName | ForEach-Object { "  $($_.Name)" }
+          Get-ChildItem (Join-Path $h.Directory.FullName 'app') -ErrorAction SilentlyContinue | ForEach-Object { "  app/$($_.Name)" }
+          Get-ChildItem (Join-Path $h.Directory.FullName 'app\dist') -ErrorAction SilentlyContinue | ForEach-Object { "  app/dist/$($_.Name)" }
+
+      - name: Stage the payload and prove the bytes
+        shell: pwsh
+        run: |
+          $app = $env:SHO_APP
+          $stage = "$env:RUNNER_TEMP\payload"
+          Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force "$stage\app\dist" | Out-Null
+          foreach ($f in @('host.mjs','update.mjs','restart.mjs')) {
+            $src = Join-Path $app $f
+            if (-not (Test-Path $src)) { Write-Error "missing $f in the install"; exit 1 }
+            Copy-Item $src $stage
+          }
+          foreach ($f in @('app\release.gen.js','app\worker.js')) {
+            $src = Join-Path $app $f
+            if (Test-Path $src) { Copy-Item $src (Join-Path $stage $f); "staged $f" } else { "no $f in this build" }
+          }
+          foreach ($f in @('index.html','version.json','sw.js','_headers')) {
+            $src = Join-Path $app "app\dist\$f"
+            if (-not (Test-Path $src)) { Write-Error "missing app/dist/$f"; exit 1 }
+            Copy-Item $src (Join-Path $stage "app\dist\$f")
+          }
+          "--- staged hashes (must match the trialled build) ---"
+          foreach ($f in @('app\dist\index.html','app\worker.js','app\dist\version.json','host.mjs','update.mjs','restart.mjs','app\release.gen.js','app\dist\sw.js')) {
+            $p = Join-Path $stage $f
+            if (Test-Path $p) { "  $f md5=$((Get-FileHash $p -Algorithm MD5).Hash.ToLower()) bytes=$((Get-Item $p).Length)" }
+          }
+          "staged version.json: $(Get-Content (Join-Path $stage 'app\dist\version.json') -Raw)"
+          $tgz = "$env:RUNNER_TEMP\v31.48.tar.gz"
+          tar -czf $tgz -C $stage app host.mjs update.mjs restart.mjs
+          "--- tar entries ---"
+          tar -tzf $tgz
+          "payload bytes: $((Get-Item $tgz).Length)"
+          "payload sha256: $((Get-FileHash $tgz -Algorithm SHA256).Hash.ToLower())"
+          "payload md5: $((Get-FileHash $tgz -Algorithm MD5).Hash.ToLower())"
+          "TGZ=$tgz" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Publish the payload to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ inputs.tag }}"
+          $tgz = $env:TGZ
+          $sha = (Get-FileHash $tgz -Algorithm SHA256).Hash.ToLower()
+          $size = (Get-Item $tgz).Length
+          $notes = "Offline update payload for v31.48 — built from the published, fully trialled installer. sha256=$sha size=$size"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "Sho payload v31.48" --notes $notes }
+          gh release upload $tag $tgz "v31.48.tar.gz#v31.48.tar.gz" --clobber
+          "url: https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/v31.48.tar.gz"
+          "sha256: $sha"
+          "size: $size"
+
+      - name: Upload the payload as evidence
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: sho-3148-payload
+          path: ${{ runner.temp }}/v31.48.tar.gz
+          retention-days: 5
