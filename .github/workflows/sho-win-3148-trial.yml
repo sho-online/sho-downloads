@@ -68,10 +68,11 @@ jobs:
           "installed version.json: $(Get-Content (Join-Path $h.Directory.FullName 'app\dist\version.json') -Raw)"
           "SHO_APP=$($h.Directory.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Run the app, publish the device code, wait for the code, activate
+      - name: Start the app, activate, and drive a sale
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHOTS: ${{ runner.temp }}/shots
         run: |
           $app = $env:SHO_APP
           $node = Join-Path $app 'node.exe'; if (-not (Test-Path $node)) { $node = 'node' }
@@ -117,21 +118,19 @@ jobs:
           "GATE STATE AFTER: $st2"
           Set-Content "$env:RUNNER_TEMP\gate-state-after.json" $st2 -Encoding utf8
 
-      - name: Drive the app (setup, product, sale) and screenshot
-        shell: pwsh
-        run: |
+          # the host is a child of THIS step: GitHub kills the step's process tree when the step
+          # ends, so the browser has to run here, not in a later step (that cost one run on 21 Dec).
+
           $edge = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
           if (-not (Test-Path $edge)) { $edge = 'C:\Program Files\Microsoft\Edge\Application\msedge.exe' }
           $prof = Join-Path $env:RUNNER_TEMP 'edgeprof'
           New-Item -ItemType Directory -Force $env:SHOTS | Out-Null
           $bp = Start-Process -FilePath $edge -PassThru -ArgumentList @('--headless=new','--disable-gpu','--no-first-run','--disable-extensions',"--user-data-dir=$prof",'--remote-debugging-port=9222','--window-size=1280,900','about:blank')
           Start-Sleep -Seconds 5
-          $env:SHO_PORT = $env:SHO_PORT; $env:SHO_DBG = '9222'; $env:SHO_SHOTS = $env:SHOTS
+          $env:SHO_DBG = '9222'; $env:SHO_SHOTS = $env:SHOTS
           node "$env:GITHUB_WORKSPACE\.ci\driver.mjs" A
           "driver A exit: $LASTEXITCODE"
           Stop-Process -Id $bp.Id -Force -ErrorAction SilentlyContinue
-        env:
-          SHOTS: ${{ runner.temp }}/shots
 
       - name: Restart the app and prove the invoice survived
         shell: pwsh
