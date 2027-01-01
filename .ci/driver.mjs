@@ -120,7 +120,8 @@ async function main() {
     return;
   }
 
-  // Phase B: the host has been restarted; the data must still be there.
+  // Phase B (after a restart) and Phase C (after an in-app update): the data must still be there.
+  const tag = PHASE === 'C' ? 'update' : 'restart';
   const check = await evalJs(`(async () => {
     const lr = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: '01000000001', password: 'ShoTest123' }), credentials: 'same-origin' });
     const lj = await lr.json().catch(() => ({}));
@@ -135,10 +136,10 @@ async function main() {
   console.log('RESULT_B ' + JSON.stringify(check));
   await goto(base + '/');
   await sleep(3000);
-  await shot('04-after-restart');
+  await shot(PHASE === 'C' ? '06-after-update' : '04-after-restart');
   const cB = await clickByText('المبيعات');
-  console.log('CLICK_B ' + JSON.stringify(cB));
-  await shot('05-sales-list-after-restart');
+  console.log('CLICK_' + PHASE + ' ' + JSON.stringify(cB));
+  await shot(PHASE === 'C' ? '07-sales-after-update' : '05-sales-list-after-restart');
   ws.close();
 }
 
